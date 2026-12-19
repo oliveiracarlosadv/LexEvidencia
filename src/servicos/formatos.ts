@@ -17,6 +17,12 @@ export const mascaraCnpj = (s: string) =>
     [/^(.{15})(.)/, '$1-$2'],
   ])
 
+/** Até 11 dígitos, formata como CPF; acima disso ou com letras, como CNPJ. */
+export const mascaraDocumento = (s: string) => {
+  const c = s.replace(/[^A-Za-z0-9]/g, '')
+  return /^\d{0,11}$/.test(c) ? mascaraCpf(c) : mascaraCnpj(c)
+}
+
 export const mascaraTelefone = (s: string) => {
   const d = digitos(s).slice(0, 11)
   if (d.length < 3) return d

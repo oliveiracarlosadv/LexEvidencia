@@ -25,15 +25,17 @@ A interface não acessa o disco, a rede nem o banco. Ela envia comandos a um ún
 
 ```text
 LEX_EVIDENCIA/
-  EVIDENCIAS/2026/12/LEX-20261218-XXXXXXXXXX/   originais e metadados.json
-  IMAGENS/2026/12/<id>/                         versões anotadas
-  DOCUMENTOS/2026/12/<id>/                      anexos
-  RELATORIOS/2026/12/<id>/                      PDFs da evidência
+  EVIDENCIAS/<caso>/LEX-20261218-XXXXXXXXXX/    originais e metadados.json
+  IMAGENS/<caso>/<id>/                          versões anotadas
+  DOCUMENTOS/<caso>/<id>/                       anexos
+  RELATORIOS/<caso>/<id>/                       PDFs da evidência
   RELATORIOS/CONSOLIDADOS/                      PDFs com várias evidências
   BACKUPS/                                      destino padrão dos backups
   PERFIL/                                       logotipos do escritório
   CONFIGURACOES/                                cópia legível das opções
 ```
+
+`<caso>` é `<processo> - <motivo>`, com os dados informados na captura, sem caracteres proibidos nos sistemas e com tamanho limitado. O nome não muda depois, porque o caminho faz parte do registro imutável. Evidências da versão 0.1.0 continuam em `<ano>/<mês>`.
 
 ## Registro de uma evidência
 

@@ -1,8 +1,8 @@
 //! Relatórios em PDF/A-2b, compostos localmente com Typst.
 use crate::{
-    banco::atividade,
+    banco::{atividade, config},
     erro::{Erro, Res},
-    escritorio::{COR_PRIMARIA, COR_SECUNDARIA},
+    escritorio::{CHAVE_OAB, COR_PRIMARIA, COR_SECUNDARIA},
     evidencias::{self, anexar, arquivos_de, codificar_png, NovoArquivo},
     nucleo::{Args, Nucleo},
     util::*,
@@ -30,6 +30,41 @@ const FONTES: [&[u8]; 4] = [
 ];
 /// Altura máxima da imagem em relação à largura, para caber legível em uma página A4.
 const PROPORCAO: f64 = 1.3;
+/// Na primeira página o espaço é dividido com o cabeçalho e a identificação.
+const PROPORCAO_INICIAL: f64 = 0.85;
+
+/// Divide uma imagem longa em faixas `(início, altura)`, sem perder nem repetir linhas. Cada corte fica no
+/// meio do maior espaço vazio perto do limite, para não atravessar um texto; se não houver, fica no limite.
+fn faixas(img: &image::RgbaImage) -> Vec<(u32, u32)> {
+    let (w, h) = img.dimensions();
+    let lisa = |y: u32| {
+        let p0 = img.get_pixel(0, y).0;
+        (1..w).all(|x| img.get_pixel(x, y).0.iter().zip(p0).all(|(a, b)| a.abs_diff(b) <= 6))
+    };
+    let mut v = vec![];
+    let mut y = 0;
+    while y < h {
+        let prop = if v.is_empty() { PROPORCAO_INICIAL } else { PROPORCAO };
+        let max = ((w as f64 * prop) as u32).max(1);
+        let mut alt = max.min(h - y);
+        if y + alt < h {
+            let minimo = max - max / 4;
+            let (mut melhor, mut vazio) = ((0, 0), 0);
+            for c in minimo..=max {
+                vazio = if lisa(y + c) { vazio + 1 } else { 0 };
+                if vazio >= melhor.0 && vazio > 1 {
+                    melhor = (vazio, c);
+                }
+            }
+            if melhor.0 > 1 {
+                alt = (melhor.1 - melhor.0 / 2).max(1);
+            }
+        }
+        v.push((y, alt));
+        y += alt;
+    }
+    v
+}
 
 /// Mundo fechado: o modelo só enxerga os arquivos colocados aqui. Sem disco e sem rede.
 struct Mundo {
@@ -166,13 +201,67 @@ fn procedimento(m: &Value) -> Vec<String> {
     v
 }
 
-const LIMITACOES: [&str; 5] = [
-    "A data e o horário vêm do relógio do computador usado na captura. Não há carimbo do tempo emitido por autoridade certificadora.",
+const LIMITACOES: [&str; 6] = [
+    "A data e o horário vêm do relógio do computador usado na captura. Este relatório não contém carimbo do tempo nem assinatura digital ICP-Brasil.",
     "O hash SHA-256 permite verificar se o arquivo mudou depois da captura. Ele não comprova, sozinho, a autoria nem a veracidade do conteúdo exibido.",
     "O conteúdo de páginas da internet pode variar conforme o usuário conectado, a localização, o dispositivo e o momento do acesso.",
     "A imagem reproduzida neste documento serve para leitura. Para exame técnico, use os arquivos originais identificados pelos hashes.",
+    "O histórico abrange as operações feitas no aplicativo. Ele não registra acessos aos arquivos feitos por fora dele.",
     "Este relatório documenta a coleta e não substitui ata notarial nem perícia, quando exigidas.",
 ];
+
+/// Referências mostradas no relatório: só normas em vigor e só o que cada uma diz.
+const REFERENCIAS: [&str; 4] = [
+    "Código de Processo Civil, art. 422, § 1º: as fotografias digitais e as extraídas da internet fazem prova das imagens que reproduzem. Se impugnadas, deve ser apresentada a autenticação eletrônica ou, não sendo possível, realizada perícia.",
+    "Código de Processo Penal, arts. 158-A a 158-F: definem a cadeia de custódia como o conjunto dos procedimentos que documentam a história cronológica do vestígio.",
+    "Resolução CNJ nº 408/2021: trata da juntada e da guarda de documentos digitais. Os arquivos que não puderem ser anexados ao sistema são relacionados em certidão do tribunal (art. 3º), e os que contenham dados sensíveis devem ser identificados na juntada (art. 5º).",
+    "Portaria Presidência CNJ nº 391/2025, art. 2º, I: ao criar grupo de trabalho sobre o tema, relaciona os princípios da cadeia de custódia da prova digital, entre eles mesmidade, autenticidade, integridade e auditabilidade. Não fixa requisitos para relatórios.",
+];
+
+/// Operações registradas no histórico do aplicativo para esta evidência, em ordem cronológica.
+fn custodia(n: &Nucleo, id: &str) -> Res<Vec<Value>> {
+    let c = n.bd();
+    let mut st = c.prepare("SELECT quando,usuario_nome,acao,detalhe FROM atividades WHERE alvo=?1 ORDER BY seq")?;
+    let todas = st
+        .query_map([id], |r| {
+            let (quando, quem, acao, det): (String, String, String, String) =
+                (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+            let nome = det.split(" SHA-256 ").next().unwrap_or("").to_string();
+            let texto = match acao.as_str() {
+                "evidencia.registrada" => "Captura, gravação dos originais e cálculo dos hashes".to_string(),
+                "evidencia.complementada" => "Informações complementares alteradas".into(),
+                "evidencia.lixeira" => "Registro movido para a lixeira".into(),
+                "evidencia.recuperar" => "Registro recuperado da lixeira".into(),
+                "evidencia.exportada" => "Pacote exportado em ZIP".into(),
+                "integridade.confirmada" => "Integridade conferida: hashes iguais aos da captura".into(),
+                "integridade.falha" => "Conferência de integridade com falha".into(),
+                "arquivo.derivado" => format!("Versão anotada criada: {nome}"),
+                "arquivo.documento" => format!("Documento anexado: {nome}"),
+                "arquivo.relatorio" => format!("Relatório emitido: {nome}"),
+                outra => outra.to_string(),
+            };
+            let hora = DateTime::parse_from_rfc3339(&quando)
+                .map(|d| d.with_timezone(&Local).format("%d/%m/%Y %H:%M:%S %:z").to_string())
+                .unwrap_or(quando);
+            Ok(json!([hora, quem, texto]))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    // Mantém a captura e as operações mais recentes, informando quantas foram omitidas.
+    if todas.len() <= 30 {
+        return Ok(todas);
+    }
+    let omitidas = todas.len() - 30;
+    let mut v = vec![
+        todas[0].clone(),
+        json!([
+            "",
+            "",
+            format!("{omitidas} operações intermediárias omitidas. A lista completa está no histórico do aplicativo.")
+        ]),
+    ];
+    v.extend_from_slice(&todas[todas.len() - 29..]);
+    Ok(v)
+}
 
 struct Item {
     dados: Value,
@@ -199,17 +288,17 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
         let parte = ((w as f64 * PROPORCAO) as u32).max(1);
         if h <= parte {
             let nome = format!("img-{seq}-{}.png", imagens.len());
-            lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "legenda": format!("{} ({w} × {h} pixels)", r.nome)}));
+            lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "altura": h, "legenda": format!("{} ({w} × {h} pixels)", r.nome)}));
             imagens.push((nome, bytes));
         } else {
-            let total = h.div_ceil(parte);
             let img = img.into_rgba8();
-            for i in 0..total {
-                let y = i * parte;
-                let c = image::imageops::crop_imm(&img, 0, y, w, parte.min(h - y)).to_image();
+            let partes = faixas(&img);
+            let total = partes.len();
+            for (i, (y, alt)) in partes.into_iter().enumerate() {
+                let c = image::imageops::crop_imm(&img, 0, y, w, alt).to_image();
                 let nome = format!("img-{seq}-{}.png", imagens.len());
-                lista.push(json!({"arquivo": format!("/{nome}"), "largura": w,
-                    "legenda": format!("{} ({w} × {h} pixels), dividida para impressão: parte {} de {total}", r.nome, i + 1)}));
+                lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "altura": alt,
+                    "legenda": format!("{} ({w} × {h} pixels), parte {} de {total}", r.nome, i + 1)}));
                 imagens.push((nome, codificar_png(&c)?));
             }
         }
@@ -226,8 +315,21 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
     };
     let url_rotulo = if m["origem"]["url"]["origem"] == "informada pelo usuário" { "URL (informada)" } else { "URL" };
     let registro = format!("{} {}/{}", t(&resp["orgao"]), t(&resp["registro"]), t(&resp["uf"]));
+    let informado = |v: &Value| v.as_str().filter(|x| !x.trim().is_empty()).unwrap_or("Não informado").to_string();
+    // Motivos longos aparecem abreviados na identificação e completos em seção própria.
+    let descricao = t(&e["descricao"]);
+    let resumido = descricao.chars().count() > 160 || descricao.trim().contains('\n');
+    let motivo = if resumido {
+        let linha = descricao.split_whitespace().collect::<Vec<_>>().join(" ");
+        let curto: String = linha.chars().take(150).collect();
+        format!("{}… (texto completo adiante)", curto.rsplit_once(' ').map_or(curto.as_str(), |x| x.0))
+    } else {
+        informado(&e["descricao"])
+    };
     let dados = json!({
-        "id": id, "tipo": tipo_legivel(&t(&m["tipo"])), "descricao": e["descricao"], "observacoes": e["observacoes"],
+        "id": id, "tipo": tipo_legivel(&t(&m["tipo"])), "coleta": data_local(&t(&m["momento"]["local"])),
+        "processo": informado(&e["processo"]), "cliente": informado(&e["cliente"]),
+        "motivo": motivo, "motivo_completo": if resumido { descricao.as_str() } else { "" }, "observacoes": e["observacoes"],
         "integridade": {"integra": ver["integra"], "quando": data_local(&t(&ver["quando"])), "detalhe": ver["detalhe"]},
         "conteudo": [
             ["Título", com_origem(&m["origem"]["titulo"])],
@@ -236,8 +338,6 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
             ["Data e horário", data(&t(&m["momento"]["local"]))],
             ["Fuso horário", format!("{} (UTC{})", m["momento"]["fuso"].as_str().unwrap_or("nome não informado"), t(&m["momento"]["deslocamento_utc"]))],
             ["Horário em UTC", data(&t(&m["momento"]["utc"]))],
-            ["Cliente", e["cliente"].as_str().filter(|x| !x.is_empty()).unwrap_or("Não informado")],
-            ["Processo judicial", e["processo"].as_str().filter(|x| !x.is_empty()).unwrap_or("Não informado")],
         ],
         "responsavel": [
             ["Nome", t(&resp["nome"])], ["Profissão", t(&resp["profissao"])], ["Registro profissional", registro],
@@ -256,24 +356,39 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
             ["Aplicativo", format!("Lex Evidencia {}", t(&m["aplicativo"]["versao"]))],
         ],
         "originais": arqs(true), "derivados": arqs(false), "metadados_sha256": e["metadados_sha256"],
-        "procedimento": procedimento(m), "nao_coletados": m["nao_coletados"], "imagens": lista,
+        "custodia": custodia(n, id)?, "procedimento": procedimento(m), "nao_coletados": m["nao_coletados"], "imagens": lista,
         "assinatura": {"nome": resp["nome"], "registro": format!("{} · {registro}", t(&resp["profissao"]))},
     });
     Ok(Item { dados, imagens })
+}
+
+/// CNPJ ou CPF do escritório, com o nome do documento.
+fn documento(c: &str) -> String {
+    match c.len() {
+        0 => String::new(),
+        11 => format!("CPF {}", documento_formatado(c)),
+        _ => format!("CNPJ {}", documento_formatado(c)),
+    }
 }
 
 fn montar(n: &Nucleo, ids: &[String]) -> Res<Vec<u8>> {
     let s = n.exigir()?;
     let esc = n.bd().query_row(
         "SELECT nome,cnpj,endereco,telefone,email,site,cor_primaria,cor_secundaria,logo,logo_formato FROM escritorio", [],
-        |r| Ok((json!({"nome": r.get::<_,String>(0)?, "cnpj": cnpj_formatado(&r.get::<_,String>(1)?), "endereco": r.get::<_,String>(2)?,
+        |r| Ok((json!({"nome": r.get::<_,String>(0)?, "documento": documento(&r.get::<_,String>(1)?), "endereco": r.get::<_,String>(2)?,
             "telefone": r.get::<_,String>(3)?, "email": r.get::<_,String>(4)?, "site": r.get::<_,String>(5)?,
             "cor_primaria": r.get::<_,String>(6)?, "cor_secundaria": r.get::<_,String>(7)?}),
             r.get::<_, Option<Vec<u8>>>(8)?, r.get::<_, Option<String>>(9)?)),
     ).optional()?;
-    let (esc, logo, fmt) = esc.unwrap_or_else(|| (
-        json!({"nome": "Escritório não cadastrado", "cnpj": "", "endereco": "", "telefone": "", "email": "", "site": "",
-            "cor_primaria": COR_PRIMARIA, "cor_secundaria": COR_SECUNDARIA}), None, None));
+    let (mut esc, logo, fmt) = esc.unwrap_or_else(|| {
+        (
+            json!({"nome": "", "documento": "", "endereco": "", "telefone": "", "email": "", "site": "",
+            "cor_primaria": COR_PRIMARIA, "cor_secundaria": COR_SECUNDARIA}),
+            None,
+            None,
+        )
+    });
+    esc["oab"] = config(&n.bd(), CHAVE_OAB)?.unwrap_or_default().into();
     let mut arquivos = HashMap::new();
     let mut caminho_logo = Value::Null;
     if let (Some(l), Some(f)) = (logo, fmt) {
@@ -294,7 +409,7 @@ fn montar(n: &Nucleo, ids: &[String]) -> Res<Vec<u8>> {
     };
     compor(
         &json!({"titulo": titulo, "emitido_por": s.nome, "emitido_em": Local::now().format("%d/%m/%Y às %H:%M").to_string(),
-        "versao": env!("CARGO_PKG_VERSION"), "escritorio": esc, "logo": caminho_logo, "evidencias": itens, "limitacoes": LIMITACOES}),
+        "versao": env!("CARGO_PKG_VERSION"), "escritorio": esc, "logo": caminho_logo, "evidencias": itens, "limitacoes": LIMITACOES, "referencias": REFERENCIAS}),
         arquivos,
     )
 }
@@ -378,4 +493,39 @@ pub fn listar(n: &Nucleo) -> Res<Value> {
             "criado_em": r.get::<_,String>(4)?, "evidencia": r.get::<_,String>(5)?, "titulo": r.get::<_,Option<String>>(6)?}))
     })?.collect::<Result<Vec<_>, _>>()?;
     Ok(l.into())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::faixas;
+    use image::{Rgba, RgbaImage};
+
+    #[test]
+    fn corte_nao_atravessa_texto_nem_perde_linhas() {
+        // "Linhas de texto" de 20 px separadas por 10 px em branco.
+        let img =
+            RgbaImage::from_fn(
+                300,
+                2000,
+                |x, y| {
+                    if y % 30 < 20 && x % 4 < 2 {
+                        Rgba([0, 0, 0, 255])
+                    } else {
+                        Rgba([255; 4])
+                    }
+                },
+            );
+        let f = faixas(&img);
+        assert_eq!(f.iter().map(|x| x.1).sum::<u32>(), 2000);
+        let mut y = 0;
+        for (i, (ini, alt)) in f.iter().enumerate() {
+            assert_eq!(*ini, y);
+            y += alt;
+            assert!(*alt <= if i == 0 { 255 } else { 390 });
+            assert!(y == 2000 || y % 30 >= 20, "corte em {y}");
+        }
+        // Sem linha lisa, corta no limite.
+        let cheia = RgbaImage::from_fn(300, 1000, |x, _| Rgba([(x % 256) as u8, 0, 0, 255]));
+        assert_eq!(faixas(&cheia), [(0, 255), (255, 390), (645, 355)]);
+    }
 }

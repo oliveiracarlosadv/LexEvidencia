@@ -2,6 +2,22 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [0.1.1] - 2026-12-19
+
+### Alterado
+
+- A pasta de cada nova evidência recebe o número do processo e o motivo informados na captura. As evidências já registradas continuam onde estão.
+- O relatório abre com o cabeçalho do escritório, a identificação e o print. Os dados técnicos e os hashes vêm depois, em seções numeradas.
+- O relatório traz a cadeia de custódia, com as operações registradas, instruções para conferência independente dos hashes e as referências normativas em vigor.
+- O relatório usa corpo 12 justificado, margens de 3 cm à esquerda e em cima e 2 cm à direita e embaixo. Páginas longas são divididas em espaços vazios, sem cortar linhas de texto.
+- O papel timbrado aceita CPF no lugar do CNPJ e o registro na OAB. Sem escritório cadastrado, o cabeçalho traz o nome e o registro do profissional.
+- O campo Descrição passa a se chamar Motivo ou descrição.
+- A tela de captura explica como trocar de navegador.
+
+### Corrigido
+
+- A captura espera a página terminar de carregar. Antes, capturar cedo demais podia falhar com um erro técnico.
+
 ## [0.1.0] - 2026-12-18
 
 Primeira versão.

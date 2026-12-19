@@ -9,7 +9,7 @@ import type { Arquivo, Evidencia, Perfil } from '../../servicos/tipos'
 import { Anotador } from './Anotador'
 
 interface Verificacao { integra: boolean; detalhe: string; itens: { nome: string; situacao: string }[] }
-const CAMPOS: Record<string, string> = { descricao: 'Descrição', observacoes: 'Observações', cliente: 'Cliente', processo: 'Processo' }
+const CAMPOS: Record<string, string> = { descricao: 'Motivo ou descrição', observacoes: 'Observações', cliente: 'Cliente', processo: 'Processo' }
 
 export function DetalheEvidencia({ id, navegar, perfil }: { id: string; navegar: Navegar; perfil: Perfil }) {
   const { avisar, confirmar } = useAmbiente()
@@ -184,13 +184,13 @@ function Complementos({ e, bloqueado, aoSalvar }: { e: Evidencia; bloqueado: boo
   return (
     <form className="quadro" onSubmit={(ev) => { ev.preventDefault(); void executar('salvar', async () => { aoSalvar(await api<Evidencia>('complementar', { id: e.id, ...f, processo: formatarProcesso(f.processo) })); avisar('Informações salvas.') }) }}>
       <h2>Informações complementares</h2>
-      <p className="suave">Não modificam os arquivos originais. Cada alteração fica no histórico.</p>
+      <p className="suave">Não modificam os arquivos originais. Cada alteração fica no histórico. A pasta mantém o nome dado na captura.</p>
       <fieldset disabled={bloqueado} className="sem-borda">
         <div className="grade2">
           <Campo rotulo="Cliente" value={f.cliente} aoMudar={c('cliente')} />
           <Campo rotulo="Processo judicial" value={f.processo} aoMudar={c('processo')} />
         </div>
-        <AreaTexto rotulo="Descrição" value={f.descricao} aoMudar={c('descricao')} />
+        <AreaTexto rotulo="Motivo ou descrição" value={f.descricao} aoMudar={c('descricao')} />
         <AreaTexto rotulo="Observações" value={f.observacoes} aoMudar={c('observacoes')} />
         <Botao type="submit" variante="primario" disabled={!mudou} ocupado={ocupado === 'salvar'}>Salvar informações</Botao>
       </fieldset>

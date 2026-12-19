@@ -211,8 +211,9 @@ fn relatorios_e_exportacao() {
     ok(
         &a,
         "salvar_escritorio",
-        json!({"nome": "Escritório de Teste", "cnpj": "11.222.333/0001-81", "cor_primaria": "#123456"}),
+        json!({"nome": "Escritório de Teste", "cnpj": "11.222.333/0001-81", "oab": "OAB/PA 12345", "cor_primaria": "#123456"}),
     );
+    assert_eq!(ok(&a, "escritorio", json!({}))["oab"], "OAB/PA 12345");
     let logo = a.base.join("logo.svg");
     fs::write(&logo, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#123456"/></svg>"##).unwrap();
     ok(&a, "definir_logo", json!({"caminho": logo}));
@@ -316,6 +317,11 @@ fn migracao_de_pasta() {
     let a = novo();
     let id = capturar(&a, 200);
     let (_, p) = original(&a, &id);
+    let caso = a.base.join("disco/LEX_EVIDENCIA/EVIDENCIAS/0000001-00.2026.8.14.0301 - Descrição");
+    assert_eq!(p, caso.join(&id).join("original.png"));
+    // Mudar o processo depois não move os originais.
+    ok(&a, "complementar", json!({"id": id, "processo": "outro", "descricao": "novo motivo"}));
+    assert_eq!(original(&a, &id).1, p);
     assert_eq!(erro(&a, "alterar_pasta", json!({"caminho": a.base.join("disco"), "modo": "copiar"})), "validacao");
     // Um arquivo diferente no destino impede a cópia e nada muda.
     let rel = p.strip_prefix(a.base.join("disco")).unwrap().to_path_buf();

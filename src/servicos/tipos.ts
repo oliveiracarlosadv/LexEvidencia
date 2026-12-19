@@ -67,7 +67,9 @@ export interface Atividade {
 }
 export interface Escritorio {
   nome: string
+  /** CNPJ ou, para quem atua sem CNPJ, CPF. */
   cnpj: string
+  oab: string
   endereco: string
   telefone: string
   email: string

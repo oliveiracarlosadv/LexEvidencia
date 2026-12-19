@@ -271,6 +271,34 @@ impl Cdp {
         }
         Ok(r["result"]["value"].take())
     }
+    /// Espera a página terminar de carregar: o mesmo documento, pronto, em duas leituras seguidas.
+    /// A aba recém-aberta passa por um documento vazio, que não conta. Páginas que nunca terminam
+    /// seguem após o limite, e o estado de carregamento fica nos metadados.
+    fn esperar_carregar(&mut self) {
+        let inicio = Instant::now();
+        let mut anterior = String::new();
+        while inicio.elapsed() < Duration::from_secs(15) {
+            // Durante a navegação a consulta pode falhar: tenta de novo.
+            let atual = self.avaliar(JS_PRONTA).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+            if !atual.is_empty() && atual == anterior {
+                return;
+            }
+            anterior = atual;
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    }
+}
+
+/// Identifica o documento quando ele está pronto; vazio enquanto não estiver.
+const JS_PRONTA: &str = "document.readyState==='complete'&&document.documentElement&&location.href!=='about:blank'?performance.timeOrigin+' '+location.href:''";
+
+/// Troca o erro técnico de página recarregada no meio da coleta por uma orientação.
+fn se_navegou(e: Erro) -> Erro {
+    if e.mensagem.contains("context was destroyed") || e.mensagem.contains("Cannot find context") {
+        Erro::validacao("A página mudou durante a captura. Espere terminar de carregar e tente de novo.")
+    } else {
+        e
+    }
 }
 
 const JS_DADOS: &str = r#"(()=>{
@@ -311,10 +339,11 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
     let mut c = Cdp::conectar(porta, &ws)?;
     c.chamar("Page.enable", json!({}))?;
     c.chamar("Page.bringToFront", json!({}))?;
+    c.esperar_carregar();
     if completa && rolar {
-        c.avaliar(JS_ROLAR)?;
+        c.avaliar(JS_ROLAR).map_err(se_navegou)?;
     }
-    let dados = c.avaliar(JS_DADOS)?;
+    let dados = c.avaliar(JS_DADOS).map_err(se_navegou)?;
     let versao = c.chamar("Browser.getVersion", json!({}))?;
     let m = c.chamar("Page.getLayoutMetrics", json!({}))?;
     let (caixa, vista) = (&m["cssContentSize"], &m["cssVisualViewport"]);

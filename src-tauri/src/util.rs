@@ -190,7 +190,11 @@ pub fn cnpj_valido(s: &str) -> Option<String> {
     Some(c)
 }
 
-pub fn cnpj_formatado(c: &str) -> String {
+/// Formata o CNPJ ou o CPF de quem atua sem CNPJ.
+pub fn documento_formatado(c: &str) -> String {
+    if c.len() == 11 {
+        return format!("{}.{}.{}-{}", &c[..3], &c[3..6], &c[6..9], &c[9..]);
+    }
     if c.len() != 14 {
         return c.into();
     }
@@ -218,6 +222,36 @@ pub fn sem_prefixo_longo(p: &Path) -> PathBuf {
     t.strip_prefix(r"\\?\").map(PathBuf::from).unwrap_or_else(|| p.to_path_buf())
 }
 
+/// Transforma um texto livre em nome de pasta válido no Windows, no macOS e no Linux.
+pub fn nome_de_pasta(texto: &str, maximo: usize) -> String {
+    let limpo: String =
+        texto.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
+    let mut nome = String::new();
+    for palavra in limpo.split_whitespace() {
+        let usado = nome.chars().count();
+        if usado > 0 && usado + 1 + palavra.chars().count() > maximo {
+            break;
+        }
+        if usado > 0 {
+            nome.push(' ');
+        }
+        nome.extend(palavra.chars().take(maximo));
+    }
+    // O Windows ignora ponto e espaço no fim; ponto no início oculta a pasta no macOS e no Linux.
+    nome.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string()
+}
+
+/// Pasta que reúne as evidências de um mesmo processo e motivo.
+pub fn pasta_do_caso(processo: &str, motivo: &str) -> String {
+    let (p, m) = (nome_de_pasta(processo, 40), nome_de_pasta(motivo, 50));
+    match (p.is_empty(), m.is_empty()) {
+        (false, false) => format!("{p} - {m}"),
+        (false, true) => format!("{p} - Sem motivo"),
+        (true, false) => format!("Sem processo - {m}"),
+        (true, true) => "Sem processo e motivo".into(),
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -230,6 +264,8 @@ mod testes {
         assert_eq!(cpf_mascarado("52998224725"), "***.982.247-**");
         assert!(cnpj_valido("11.222.333/0001-81").is_some());
         assert!(cnpj_valido("11.222.333/0001-80").is_none());
+        assert_eq!(documento_formatado("11222333000181"), "11.222.333/0001-81");
+        assert_eq!(documento_formatado("52998224725"), "529.982.247-25");
         // Exemplo oficial de CNPJ alfanumérico da Receita Federal.
         assert!(cnpj_valido("12.ABC.345/01DE-35").is_some());
         assert!(cnpj_valido("12.ABC.345/01DE-36").is_none());
@@ -263,5 +299,21 @@ mod testes {
         assert_eq!(f(r"\\?\C:\Casos"), r"C:\Casos");
         assert_eq!(f(r"\\?\UNC\servidor\casos"), r"\\servidor\casos");
         assert_eq!(f("/Users/x"), "/Users/x");
+    }
+
+    #[test]
+    fn pasta_com_processo_e_motivo() {
+        use super::{pasta_do_caso, relativo_seguro};
+        let n = "0000001-00.2026.8.14.0301";
+        assert_eq!(pasta_do_caso(n, "Ofensa em rede social"), format!("{n} - Ofensa em rede social"));
+        assert_eq!(pasta_do_caso("", "Ameaça"), "Sem processo - Ameaça");
+        assert_eq!(pasta_do_caso(n, " "), format!("{n} - Sem motivo"));
+        assert_eq!(pasta_do_caso("../..", "..."), "Sem processo e motivo");
+        assert_eq!(pasta_do_caso("../../x", "a/b\\c:d*\n\"e\"."), "x - a b c d e");
+        assert_eq!(pasta_do_caso("CON", ""), "CON - Sem motivo");
+        for (p, m) in [("../../etc", "C:\\x"), ("a\0b", &"palavra ".repeat(40)), ("", &"ç".repeat(400))] {
+            let r = pasta_do_caso(p, m);
+            assert!(relativo_seguro(&format!("EVIDENCIAS/{r}/x")).is_ok() && r.chars().count() <= 93, "{r}");
+        }
     }
 }

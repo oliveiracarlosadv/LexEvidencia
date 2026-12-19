@@ -48,7 +48,8 @@ export function Captura({ navegar, estado }: { navegar: Navegar; estado: Estado 
           <h2>Identificação</h2>
           <Campo rotulo="Cliente" value={f.cliente} aoMudar={c('cliente')} list="clientes" />
           <Campo rotulo="Processo judicial" value={f.processo} aoMudar={c('processo')} onBlur={() => c('processo')(formatarProcesso(f.processo))} list="processos" />
-          <AreaTexto rotulo="Descrição" value={f.descricao} aoMudar={c('descricao')} />
+          <AreaTexto rotulo="Motivo ou descrição" value={f.descricao} aoMudar={c('descricao')} />
+          <p className="suave">A pasta da evidência recebe o nome do processo e o início deste texto.</p>
           {modo !== 'pagina' && (
             <>
               <Campo rotulo="URL da página, se houver" type="url" value={f.url} aoMudar={c('url')} placeholder="https://" ajuda="Fica registrada como informada por você." />
@@ -128,6 +129,7 @@ function Pagina({ ocupado, autorizado, capturar, executar }: Comum) {
             <Botao ocupado={ocupado === 'fechar'} onClick={() => executar('fechar', async () => { await api('fechar_navegador'); await recarregar() })}>Fechar navegador de coleta</Botao>
           </div>
           {!autorizado && <p className="suave">Marque a autorização para liberar a captura.</p>}
+          {nav.instalados.length > 1 && <p className="suave">Para usar outro navegador, feche este. A lista de navegadores volta a aparecer.</p>}
         </>
       )}
     </div>

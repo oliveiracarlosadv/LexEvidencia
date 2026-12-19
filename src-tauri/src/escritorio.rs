@@ -1,7 +1,7 @@
 //! Cadastro do escritório ou instituição, usado na identidade dos relatórios.
 use crate::{
     armazenamento,
-    banco::atividade,
+    banco::{atividade, config, definir_config},
     erro::{Erro, Res},
     nucleo::{Args, Nucleo},
     util::*,
@@ -23,8 +23,13 @@ fn cor(a: &Args, k: &str, padrao: &str) -> Res<String> {
     }
 }
 
+/// Chave da OAB do escritório em `configuracoes`.
+pub const CHAVE_OAB: &str = "escritorio_oab";
+
 pub fn obter(n: &Nucleo) -> Res<Value> {
-    Ok(n.bd()
+    let c = n.bd();
+    let oab = config(&c, CHAVE_OAB)?.unwrap_or_default();
+    Ok(c
         .query_row(
             "SELECT nome,cnpj,endereco,telefone,email,site,cor_primaria,cor_secundaria,logo,logo_formato FROM escritorio",
             [],
@@ -35,10 +40,10 @@ pub fn obter(n: &Nucleo) -> Res<Value> {
                     let m = if f == "svg" { "svg+xml".into() } else { f };
                     format!("data:image/{m};base64,{}", B64.encode(l))
                 });
-                Ok(json!({"nome": r.get::<_,String>(0)?, "cnpj": cnpj_formatado(&r.get::<_,String>(1)?),
+                Ok(json!({"nome": r.get::<_,String>(0)?, "cnpj": documento_formatado(&r.get::<_,String>(1)?),
                     "endereco": r.get::<_,String>(2)?, "telefone": r.get::<_,String>(3)?, "email": r.get::<_,String>(4)?,
                     "site": r.get::<_,String>(5)?, "cor_primaria": r.get::<_,String>(6)?,
-                    "cor_secundaria": r.get::<_,String>(7)?, "logo": uri}))
+                    "cor_secundaria": r.get::<_,String>(7)?, "oab": oab, "logo": uri}))
             },
         )
         .optional()?
@@ -50,7 +55,9 @@ pub fn salvar(n: &Nucleo, v: &Value) -> Res<Value> {
     let a = Args(v);
     let nome = a.texto("nome", "nome do escritório")?;
     let cnpj = match a.opt("cnpj") {
-        Some(c) => cnpj_valido(&c).ok_or_else(|| Erro::validacao("O CNPJ informado não é válido."))?,
+        Some(c) => cnpj_valido(&c)
+            .or_else(|| cpf_valido(&c))
+            .ok_or_else(|| Erro::validacao("O CNPJ ou CPF informado não é válido."))?,
         None => String::new(),
     };
     let email = a.opt("email").unwrap_or_default();
@@ -60,14 +67,17 @@ pub fn salvar(n: &Nucleo, v: &Value) -> Res<Value> {
     let (c1, c2) = (cor(&a, "cor_primaria", COR_PRIMARIA)?, cor(&a, "cor_secundaria", COR_SECUNDARIA)?);
     let o = |k| a.opt(k).unwrap_or_default();
     {
-        let c = n.bd();
+        let mut c = n.bd();
+        let c = c.transaction()?;
         c.execute(
             "INSERT INTO escritorio(id,nome,cnpj,endereco,telefone,email,site,cor_primaria,cor_secundaria,atualizado_em)
              VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO UPDATE SET nome=?1,cnpj=?2,endereco=?3,
              telefone=?4,email=?5,site=?6,cor_primaria=?7,cor_secundaria=?8,atualizado_em=?9",
             params![nome, cnpj, o("endereco"), o("telefone"), email, o("site"), c1, c2, agora()],
         )?;
+        definir_config(&c, CHAVE_OAB, &o("oab"))?;
         atividade(&c, s.autor(), "escritorio.atualizado", &nome, "")?;
+        c.commit()?;
     }
     obter(n)
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dataRegistrada, formatarProcesso, mascaraCnpj, mascaraCpf, mascaraTelefone, preencherMeses, tamanho } from './formatos'
+import { dataRegistrada, formatarProcesso, mascaraCnpj, mascaraCpf, mascaraDocumento, mascaraTelefone, preencherMeses, tamanho } from './formatos'
 
 describe('formatos', () => {
   it('aplica máscaras', () => {
@@ -7,6 +7,8 @@ describe('formatos', () => {
     expect(mascaraCpf('5299822')).toBe('529.982.2')
     expect(mascaraCpf('529982247')).toBe('529.982.247')
     expect(mascaraCnpj('11222333000181')).toBe('11.222.333/0001-81')
+    expect(mascaraDocumento('529.982.247-25')).toBe('529.982.247-25')
+    expect(mascaraDocumento('529.982.247-250')).toBe('52.998.224/7250')
     expect(mascaraCnpj('12abc34501de35')).toBe('12.ABC.345/01DE-35')
     expect(mascaraTelefone('91999990000')).toBe('(91) 99999-0000')
     expect(mascaraTelefone('9133330000')).toBe('(91) 3333-0000')

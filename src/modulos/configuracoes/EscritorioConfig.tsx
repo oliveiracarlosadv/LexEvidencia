@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Alerta, Botao, Campo, useAcao, useAmbiente, useDados } from '../../componentes/base'
-import { mascaraCnpj, mascaraTelefone } from '../../servicos/formatos'
+import { mascaraDocumento, mascaraTelefone } from '../../servicos/formatos'
 import { api, escolherArquivo } from '../../servicos/nucleo'
 import type { Escritorio } from '../../servicos/tipos'
 import type { PropsConfig } from './Configuracoes'
 
-const VAZIO: Escritorio = { nome: '', cnpj: '', endereco: '', telefone: '', email: '', site: '', cor_primaria: '#2F4A2B', cor_secundaria: '#E0B83C', logo: null }
+const VAZIO: Escritorio = { nome: '', cnpj: '', oab: '', endereco: '', telefone: '', email: '', site: '', cor_primaria: '#2F4A2B', cor_secundaria: '#E0B83C', logo: null }
 
 export function EscritorioConfig({ admin }: PropsConfig) {
   const { avisar, confirmar } = useAmbiente()
@@ -17,11 +17,12 @@ export function EscritorioConfig({ admin }: PropsConfig) {
   if (erro) return <Alerta nivel="critico">{erro}</Alerta>
   return (
     <form className="pilha" onSubmit={(e) => { e.preventDefault(); void executar('salvar', async () => { setDados(await api<Escritorio>('salvar_escritorio', v)); avisar('Escritório salvo.') }) }}>
-      <p>Estes dados aparecem no cabeçalho dos relatórios.{!admin && ' Só um administrador pode alterá-los.'}</p>
+      <p>Estes dados formam o papel timbrado dos relatórios. Só aparecem os campos preenchidos.{!admin && ' Só um administrador pode alterá-los.'}</p>
       <fieldset disabled={!admin} className="sem-borda">
         <div className="grade2">
           <Campo rotulo="Nome do escritório ou instituição" value={v.nome} aoMudar={m('nome')} required />
-          <Campo rotulo="CNPJ" value={v.cnpj} aoMudar={m('cnpj', mascaraCnpj)} />
+          <Campo rotulo="CNPJ ou CPF" value={v.cnpj} aoMudar={m('cnpj', mascaraDocumento)} ajuda="Aparece completo no relatório." />
+          <Campo rotulo="OAB" value={v.oab} aoMudar={m('oab')} ajuda="Exemplo: OAB/PA 12345" />
           <Campo rotulo="Endereço" value={v.endereco} aoMudar={m('endereco')} />
           <Campo rotulo="Telefone" value={v.telefone} aoMudar={m('telefone', mascaraTelefone)} inputMode="tel" />
           <Campo rotulo="E-mail" type="email" value={v.email} aoMudar={m('email')} />

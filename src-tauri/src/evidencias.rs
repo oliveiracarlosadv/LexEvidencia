@@ -6,7 +6,7 @@ use crate::{
     nucleo::{Args, Nucleo, Sessao},
     util::*,
 };
-use chrono::{DateTime, Datelike, Local, Utc};
+use chrono::{DateTime, Local, Utc};
 use image::ImageEncoder;
 use rusqlite::{params, params_from_iter, types::Value as Sql, OptionalExtension};
 use serde_json::{json, Map, Value};
@@ -121,7 +121,7 @@ pub fn registrar(n: &Nucleo, s: &Sessao, cap: Captura, v: &Value) -> Res<Value> 
     let local = cap.momento.with_timezone(&Local);
     let id =
         format!("LEX-{}-{}", local.format("%Y%m%d"), uuid::Uuid::new_v4().simple().to_string()[..10].to_uppercase());
-    let rel = format!("EVIDENCIAS/{}/{:02}/{id}", local.year(), local.month());
+    let rel = format!("EVIDENCIAS/{}/{id}", crate::util::pasta_do_caso(&comp.processo, &comp.descricao));
     let pasta = base.join(relativo_seguro(&rel)?);
     let dom = cap.url.as_ref().and_then(|u| dominio(&u.0));
     let fuso = iana_time_zone::get_timezone().ok();
@@ -236,6 +236,8 @@ pub fn registrar(n: &Nucleo, s: &Sessao, cap: Captura, v: &Value) -> Res<Value> 
             somente_leitura(&pasta.join(a), false);
         }
         let _ = fs::remove_dir_all(&pasta);
+        // Só é removida se tiver ficado vazia.
+        let _ = pasta.parent().map(fs::remove_dir);
         let _ = atividade(&n.bd(), s.autor(), "evidencia.falha", &id, &e.mensagem);
         return Err(e);
     }
@@ -723,6 +725,7 @@ pub fn excluir(n: &Nucleo, v: &Value) -> Res<Value> {
                 // Remove só pastas que ficaram vazias.
                 if let Some(d) = p.parent() {
                     let _ = fs::remove_dir(d);
+                    let _ = d.parent().map(fs::remove_dir);
                 }
             }
             for r in &arqs {

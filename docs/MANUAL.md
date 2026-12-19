@@ -19,6 +19,14 @@ Páginas muito longas são gravadas em partes. O aplicativo também guarda uma c
 
 Em conversas com rolagem própria, como no WhatsApp Web, só o trecho visível aparece. Role e capture cada parte.
 
+Para escolher o navegador, use a lista **Navegador** antes de abrir a página. Ela mostra os compatíveis instalados: Chrome, Edge, Brave, Chromium e Vivaldi. Com o navegador de coleta aberto, feche-o para trocar. Firefox e Safari não permitem esse tipo de captura. Com eles, use a captura de janela.
+
+## Onde a evidência é salva
+
+A pasta recebe o número do processo e o motivo informados na captura, por exemplo `EVIDENCIAS/0000001-00.2026.8.14.0301 - Ofensa em rede social/LEX-…`. Capturas com o mesmo processo e motivo ficam juntas, cada uma em sua subpasta. Motivos longos são abreviados, e caracteres que o sistema não aceita em nomes de pasta viram espaço.
+
+Preencha processo e motivo antes de capturar. Se você mudar esses dados depois, a pasta mantém o nome original, para preservar o registro. Como o motivo aparece no nome da pasta, evite incluir nele dados sigilosos.
+
 ## Capturar tela, janela ou área
 
 No macOS, a primeira captura exige autorização em Ajustes do Sistema, Privacidade e Segurança, Gravação de Tela. Feche e abra o aplicativo depois de autorizar.
@@ -53,7 +61,13 @@ Get-FileHash original.png -Algorithm SHA256
 
 ## Relatórios
 
-O PDF confere a integridade ao ser emitido. Se houver problema, o aviso aparece na primeira página. Cadastre o escritório e o logotipo antes, em Configurações.
+O PDF abre com o cabeçalho do escritório, a identificação e o print. Depois vêm os dados técnicos, os hashes, a cadeia de custódia, as instruções para conferência independente, as limitações e as referências normativas.
+
+O texto usa corpo 12 justificado, com margens de 3 cm à esquerda e em cima e de 2 cm à direita e embaixo. A integridade é conferida na emissão. Se houver problema, o aviso aparece na primeira página. Cadastre o escritório e o logotipo antes, em Configurações.
+
+Em dezembro de 2026, não há resolução do CNJ em vigor que defina requisitos para relatórios de prova digital. Uma [minuta](https://www.cnj.jus.br/minuta-apresentada-ao-presidente-do-cnj-define-parametros-para-analise-de-provas-digitais/) está em análise no Conselho. O relatório adota os pontos técnicos divulgados sobre ela que o aplicativo consegue atender: hash, metadados, rastreabilidade e meios de contraprova. Ele não tem carimbo do tempo nem assinatura ICP-Brasil. Você pode assinar o PDF com o seu certificado, em um programa próprio, depois de gerá-lo.
+
+Ao juntar aos autos, identifique como sensível o documento que exponha a intimidade de alguém, conforme o art. 5º da [Resolução CNJ 408/2021](https://atos.cnj.jus.br/atos/detalhar/4065).
 
 ## Configurações
 
@@ -63,7 +77,7 @@ O PDF confere a integridade ao ser emitido. Se houver problema, o aviso aparece 
 | Armazenamento | Pastas, espaço e troca da pasta principal |
 | Backups | Destino, frequência, lista e restauração |
 | Perfil | Cadastro profissional e exportação dos seus dados |
-| Escritório | Dados, cores e logotipo dos relatórios |
+| Escritório | Papel timbrado dos relatórios: nome, logotipo, CNPJ ou CPF, OAB, endereço, contatos e cores |
 | Usuários | Novos usuários, papéis e redefinição de senha |
 | Segurança | Senha, código de recuperação e bloqueio por inatividade |
 
