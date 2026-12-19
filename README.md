@@ -5,26 +5,78 @@
   </picture>
 </p>
 
-Aplicativo de código aberto para capturar, documentar, organizar e preservar evidências digitais. Foi feito para advogados, escritórios e outros profissionais que precisam registrar conteúdos da internet ou da tela do computador.
+<h1 align="center">Registre a prova digital antes que ela mude</h1>
 
-Os arquivos ficam na pasta que você escolhe. O aplicativo não usa servidor próprio nem exige conta on-line.
+<p align="center">
+  O Lex Evidencia captura páginas e telas, guarda o original com hash SHA-256<br>
+  e gera um relatório técnico em PDF com o papel timbrado do seu escritório.
+</p>
 
-![Evidência capturada, com imagem, dados técnicos e ações](docs/imagens/evidencia.png)
+<p align="center">
+  <a href="https://github.com/oliveiracarlosadv/LexEvidencia/releases"><img src="docs/imagens/botao-baixar.svg" alt="Baixar o Lex Evidencia" width="360" height="64"></a>
+</p>
 
-## O que ele faz
+<p align="center">
+  Gratuito e de código aberto, para Windows, macOS e Linux.
+</p>
 
-| Recurso | Como funciona |
+<p align="center">
+  <a href="#para-que-serve">Para que serve</a> ·
+  <a href="#recursos">Recursos</a> ·
+  <a href="#baixar-e-instalar">Instalar</a> ·
+  <a href="docs/MANUAL.md">Manual</a> ·
+  <a href="#documentação">Documentação</a> ·
+  <a href="#sobre">Sobre</a>
+</p>
+
+![Painel do aplicativo com as capturas recentes](docs/imagens/painel.png)
+
+## Para que serve
+
+Publicações são apagadas, páginas mudam e perfis somem. Um print solto mostra a imagem, mas não informa de onde ela veio, quando foi feita nem se foi alterada depois.
+
+O Lex Evidencia registra o conteúdo junto com essas informações. Alguns usos:
+
+- Ofensas, ameaças e golpes em redes sociais.
+- Anúncios, ofertas e condições de compra em lojas virtuais.
+- Uso indevido de marca, imagem ou texto.
+- Conversas e documentos abertos na tela do computador.
+
+## Objetivo
+
+Dar a advogados, escritórios e outros profissionais uma forma simples de documentar a coleta da prova digital, com meios para que outra pessoa confira o resultado. Os arquivos ficam no seu computador, na pasta que você escolhe. Não há servidor próprio nem conta on-line.
+
+## Como funciona
+
+1. **Identifique o caso.** Informe cliente, processo e motivo. A pasta da evidência recebe o número do processo e o motivo.
+2. **Capture.** Registre uma página inteira da internet, a tela, uma janela ou uma área.
+3. **Emita o relatório.** O PDF abre com o seu papel timbrado e o print. Depois traz os dados técnicos, os hashes e a cadeia de custódia.
+
+![Tela de nova captura, com os dados do caso e a escolha do navegador](docs/imagens/captura.png)
+
+## O relatório
+
+Documento A4 em PDF/A-2b, com texto justificado, corpo 12 e margens de 3 cm à esquerda e em cima e 2 cm à direita e embaixo.
+
+![Primeira página do relatório, com papel timbrado e print, e página com hashes e cadeia de custódia](docs/imagens/relatorio.png)
+
+O papel timbrado usa o que você cadastrar: nome, logotipo, CNPJ ou CPF, OAB, endereço e contatos. O relatório também explica como a parte contrária, o perito ou o juízo pode conferir os hashes sem usar o aplicativo.
+
+As imagens desta página usam dados de demonstração. Elas mostram a versão 0.1.1, em preparação. O papel timbrado com OAB e CPF, a cadeia de custódia no relatório e a pasta com o nome do caso chegam nela.
+
+## Recursos
+
+| Recurso | O que você tem |
 |---|---|
-| **Página completa** | Abre a página em um navegador com perfil separado e registra a imagem inteira, a URL, o título, o código HTTP e uma cópia MHTML. |
-| **Tela, janela e área** | Usa a captura nativa do sistema operacional, inclusive com vários monitores. |
-| **Dados técnicos** | Registra data, horário, fuso, IP público da conexão, sistema, navegador e resolução. O que não foi obtido aparece como não coletado, com o motivo. |
-| **Integridade** | Calcula o SHA-256 de cada original, relê o arquivo gravado e permite nova verificação a qualquer momento. |
-| **Preservação** | Os originais nunca são editados. Anotações, documentos e relatórios são arquivos separados, com hash próprio. |
-| **Relatórios** | Gera PDF/A-2b com a identidade do escritório, por evidência, em lote ou em um único documento. |
-| **Organização** | Filtra por cliente, processo, domínio, tipo, responsável e data. Exporta a lista em CSV e cada evidência em ZIP com os hashes. |
-| **Backup** | Faz backup manual, diário, semanal, mensal ou ao encerrar. A restauração confere tudo antes e não troca arquivos sem confirmação. |
-| **Usuários** | Cada profissional tem seu perfil e vê só as próprias evidências. Administradores veem todas. |
-| **Histórico** | Registra as operações em uma sequência encadeada por hash, que acusa adulteração. |
+| **Página completa** | Imagem da página inteira, URL, título, código HTTP e cópia MHTML. Funciona com Chrome, Edge, Brave, Chromium e Vivaldi. |
+| **Tela, janela e área** | Captura nativa do sistema, inclusive com vários monitores. |
+| **Dados técnicos** | Data, horário, fuso, IP público da conexão, sistema, navegador e resolução. O que não foi obtido aparece com o motivo. |
+| **Integridade** | SHA-256 de cada original, com nova conferência quando você quiser. |
+| **Preservação** | Os originais nunca são editados. Anotações e anexos são arquivos separados, com hash próprio. |
+| **Organização** | Busca por cliente, processo, domínio, tipo, responsável e data. Exportação em CSV e ZIP. |
+| **Backup** | Manual, diário, semanal, mensal ou ao encerrar. A restauração confere tudo antes. |
+| **Usuários** | Cada profissional vê só as próprias evidências. Administradores veem todas. |
+| **Histórico** | Operações em sequência encadeada por hash, que permite detectar adulteração. |
 
 ## Limites que você precisa conhecer
 
@@ -33,16 +85,59 @@ Os arquivos ficam na pasta que você escolhe. O aplicativo não usa servidor pr�
 - O IP registrado é o da sua conexão. Ele não identifica o autor do conteúdo.
 - O relatório não substitui ata notarial nem perícia, quando exigidas.
 - Painéis com rolagem própria, como conversas do WhatsApp Web, aparecem só no trecho visível. Role e capture cada parte.
+- O relatório não traz assinatura digital ICP-Brasil. Você pode assinar o PDF com o seu certificado, em um programa próprio.
+- O CNJ ainda não tem resolução em vigor com requisitos para relatórios de prova digital. O [manual](docs/MANUAL.md#relatórios) mostra o que foi adotado e as fontes.
 
-## Instalar
+## Baixar e instalar
 
-Requisitos: macOS 11 ou mais recente, Windows 10 ou 11, ou Linux com WebKitGTK 4.1 e PipeWire recente, como o Ubuntu 24.04. A captura de página completa precisa do Chrome, Edge, Brave ou Chromium instalado.
+<p>
+  <a href="https://github.com/oliveiracarlosadv/LexEvidencia/releases"><img src="docs/imagens/botao-baixar.svg" alt="Baixar o Lex Evidencia" width="270" height="48"></a>
+</p>
 
-Baixe o instalador do seu sistema em [Releases](https://github.com/oliveiracarlosadv/LexEvidencia/releases). A versão 0.1.0 é um pré-lançamento: os instaladores de Windows, Linux e Mac Intel ainda não foram testados em um computador real.
+Na página de versões, abra **Assets** e escolha o arquivo do seu sistema:
+
+| Sistema | Arquivo |
+|---|---|
+| Windows 10 ou 11 | o que termina em `x64-setup.exe` |
+| macOS 11 ou mais recente | o que termina em `.dmg` |
+| Ubuntu 24.04, Debian e derivados | o que termina em `.deb` |
+| Fedora e derivados | o que termina em `.rpm` |
+| Outras distribuições Linux | o que termina em `.AppImage` |
+
+Para capturar páginas completas, tenha um dos navegadores compatíveis instalado.
+
+As versões atuais são pré-lançamentos. Os instaladores de Windows, Linux e Mac Intel ainda não foram testados em um computador real. As novidades de cada versão estão no [histórico](CHANGELOG.md).
 
 Os instaladores não têm assinatura digital paga. No macOS, se o sistema bloquear a abertura, vá em Ajustes do Sistema, Privacidade e Segurança, e escolha Abrir Mesmo Assim. No Windows, o SmartScreen pode pedir confirmação.
 
-## Executar a partir do código
+## Manual rápido
+
+1. Escolha a pasta principal. O aplicativo cria nela a pasta `LEX_EVIDENCIA`.
+2. Preencha seu cadastro e guarde o código de recuperação fora do computador.
+3. Em **Configurações**, na aba **Escritório**, cadastre os dados do papel timbrado.
+4. Em **Capturar**, informe cliente, processo e motivo. Abra a página, marque a autorização e capture.
+5. Confira o registro e gere o relatório em PDF.
+
+O [manual completo](docs/MANUAL.md) explica cada tela.
+
+## Documentação
+
+| Documento | Conteúdo |
+|---|---|
+| [Manual](docs/MANUAL.md) | Uso de cada tela, relatórios, backup e conferência dos hashes |
+| [Privacidade e LGPD](docs/PRIVACIDADE.md) | Dados tratados e onde ficam |
+| [Arquitetura](docs/ARQUITETURA.md) | Como o aplicativo foi construído |
+| [Segurança](SECURITY.md) | Como relatar uma falha |
+| [Histórico de versões](CHANGELOG.md) | O que mudou em cada versão |
+| [Licenças de terceiros](docs/LICENCAS-DE-TERCEIROS.md) | Componentes usados |
+
+## Privacidade
+
+O aplicativo só acessa a internet para três coisas: consultar o IP público no momento da captura, resolver o domínio da página capturada e abrir as páginas que você pedir. A consulta de IP pode ser desativada. Nenhuma imagem, documento ou dado pessoal é enviado. Veja a [política de segurança](SECURITY.md) e o documento de [privacidade e LGPD](docs/PRIVACIDADE.md).
+
+## Para desenvolvedores
+
+### Executar a partir do código
 
 Instale o [Node.js](https://nodejs.org) 20.19 ou mais recente, o [Rust](https://rustup.rs) 1.89 ou mais recente e os [pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/). No Linux, instale também os pacotes listados em [verificar.yml](.github/workflows/verificar.yml).
 
@@ -66,21 +161,7 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-## Usar
-
-1. Escolha a pasta principal. O aplicativo cria nela a pasta `LEX_EVIDENCIA`.
-2. Preencha seu cadastro e guarde o código de recuperação.
-3. Em Configurações, cadastre o escritório e o logotipo.
-4. Em Capturar, escolha o tipo, informe cliente e processo e autorize a captura.
-5. Confira o registro e gere o relatório em PDF.
-
-O [manual](docs/MANUAL.md) explica cada tela.
-
-## Privacidade
-
-O aplicativo só acessa a internet para três coisas: consultar o IP público no momento da captura, resolver o domínio da página capturada e abrir as páginas que você pedir. A consulta de IP pode ser desativada. Nenhuma imagem, documento ou dado pessoal é enviado. Veja a [política de segurança](SECURITY.md) e o documento de [privacidade e LGPD](docs/PRIVACIDADE.md).
-
-## Tecnologias
+### Tecnologias
 
 Tauri 2, Rust, React, TypeScript, Vite, SQLite e Typst. Todas são gratuitas e de código aberto. A [arquitetura](docs/ARQUITETURA.md) explica as escolhas.
 
@@ -98,12 +179,16 @@ docs/                Manual, arquitetura, privacidade e licenças de terceiros
 scripts/             Geração da identidade e da lista de licenças
 ```
 
-## Contribuir
+### Contribuir
 
-Leia o [guia de contribuição](CONTRIBUTING.md) e o [código de conduta](CODE_OF_CONDUCT.md). As mudanças de cada versão estão no [histórico](CHANGELOG.md).
+Leia o [guia de contribuição](CONTRIBUTING.md) e o [código de conduta](CODE_OF_CONDUCT.md).
 
-## Licença
+## Sobre
 
-[MIT](LICENSE). As dependências mantêm as próprias licenças, [listadas aqui](docs/LICENCAS-DE-TERCEIROS.md).
+O Lex Evidencia foi criado por Carlos Alexandre Albuquerque Oliveira, da Lex Tecnologias. Tecnologia de advogado para advogado.
 
-Criado por Carlos Alexandre Albuquerque Oliveira, da Lex Tecnologias. Tecnologia de advogado para advogado.
+Distribuído sob a licença [MIT](LICENSE). As dependências mantêm as próprias licenças.
+
+<p align="center">
+  <a href="https://github.com/oliveiracarlosadv/LexEvidencia/releases"><strong>Baixar o Lex Evidencia</strong></a>
+</p>
