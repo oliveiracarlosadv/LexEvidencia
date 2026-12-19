@@ -89,7 +89,7 @@
 #let legenda(i, g) = {
   set text(size: 10pt)
   set par(leading: 0.5em)
-  align(center)[*Figura #(i + 1)* – #g.legenda]
+  align(center)[*#g.rotulo* – #g.legenda]
 }
 // Tamanho natural a 110 pontos por polegada, limitado à largura do texto.
 #let largura(g) = calc.min(16, g.largura / 110 * 2.54) * 1cm
@@ -160,6 +160,7 @@
       block(breakable: false, width: 100%, figura(i, g, largura(g)))
     }
   }
+  #if e.omitidas > 0 [As ampliações não repetem #if e.omitidas == 1 [um trecho] else [#e.omitidas trechos] sem conteúdo visível. A Figura 1 mostra a página inteira, inclusive esses espaços.]
   #if e.imagens.len() == 0 [A imagem original não pôde ser lida na emissão deste relatório.]
 
   #if e.motivo_completo != "" [

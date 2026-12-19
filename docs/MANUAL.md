@@ -17,7 +17,7 @@ Se você já tem um backup, escolha a pasta e use **Já tenho um backup**.
 3. Se precisar, entre na sua conta e navegue até o conteúdo.
 4. Volte ao aplicativo, selecione a aba, marque a autorização e use **Capturar página**.
 
-Páginas muito longas são gravadas em partes. O aplicativo também guarda uma cópia MHTML, que abre no Chrome ou no Edge.
+Páginas muito longas são gravadas em partes. Em redes sociais, o aplicativo rola a página e fotografa trecho a trecho, o que pode levar um ou dois minutos. Não mexa no navegador de coleta enquanto isso. Feeds sem fim são registrados até 20 mil pixels. Para provar uma publicação específica, abra-a e capture só ela: o resultado é mais legível. O aplicativo também guarda uma cópia MHTML, que abre no Chrome ou no Edge.
 
 Em conversas com rolagem própria, como no WhatsApp Web, só o trecho visível aparece. Role e capture cada parte.
 
@@ -89,7 +89,7 @@ Ao gerar o PDF, escolha a pasta onde ele será salvo. O aplicativo lembra dela n
 
 O PDF leva o nome que você cadastrou em **Motivo ou descrição**, até 80 caracteres. Se já houver um arquivo com esse nome, o novo recebe um número, como `Motivo (2).pdf`. Sem motivo cadastrado, o nome é o identificador da evidência.
 
-Cada captura aparece inteira em uma só página. Se ela for muito comprida, a imagem é reduzida para caber, e o texto pode ficar pequeno. O original em tamanho real continua na pasta da evidência. Para destacar um trecho, faça também uma captura com **Capturar só a parte visível**.
+Cada captura aparece inteira em uma só página. Se ela for muito comprida, a imagem é reduzida para caber, e as páginas seguintes trazem ampliações para leitura. Você pode desligar as ampliações ao gerar. O original em tamanho real continua na pasta da evidência. Para destacar um trecho, faça também uma captura com **Capturar só a parte visível**.
 
 O PDF abre com o cabeçalho do escritório, a identificação e o print. Depois vêm os dados técnicos, os hashes, a cadeia de custódia, as instruções para conferência independente, as limitações e as referências normativas.
 

@@ -8,7 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - O relatório em PDF é salvo na pasta que você escolher ao gerar. O aplicativo lembra da última pasta e mantém outra via em `RELATORIOS`.
 - O PDF leva o nome cadastrado em Motivo ou descrição. Nomes repetidos são numerados, e nenhum arquivo é substituído.
-- Cada captura aparece inteira em uma só página do relatório, sem divisão. As compridas ganham uma página própria e são reduzidas para caber.
+- Cada captura aparece inteira em uma só página do relatório, sem divisão. As compridas ganham uma página própria e são reduzidas para caber. Quando ficam pequenas demais para ler, o relatório acrescenta ampliações cortadas nos espaços vazios, o que pode ser desligado ao gerar.
 - Abrir de novo a mesma página só a traz para a frente, sem criar outra aba.
 
 ### Adicionado
@@ -17,6 +17,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Páginas que descarregam o que sai da tela, como as das redes sociais, saíam com grandes espaços em branco. Agora são capturadas trecho a trecho, com o conteúdo carregado.
+- Feeds que crescem ao rolar são capturados até 20 mil pixels ou até a altura que já tinham. O que ficou de fora consta no relatório.
 - O navegador de coleta que ficava aberto quando o aplicativo era encerrado à força é reconhecido e reaproveitado. Antes, o aplicativo tentava abrir outro.
 - No macOS, o navegador de coleta é encerrado quando todas as janelas dele são fechadas, com a tela de captura aberta.
 

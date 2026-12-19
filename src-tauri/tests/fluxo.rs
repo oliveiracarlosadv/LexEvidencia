@@ -573,3 +573,68 @@ fn captura_de_pagina_completa() {
     ok(&a, "fechar_navegador", json!({}));
     assert_eq!(ok(&a, "navegador", json!({}))["aberto"], false);
 }
+
+/// Como nas redes sociais: só existe o que está perto da tela, com atraso para aparecer, barra fixa
+/// no topo e página que cresce ao rolar.
+#[test]
+fn captura_de_pagina_que_descarrega_conteudo() {
+    const PAGINA: &str = r#"<!doctype html><meta charset=utf-8><title>Feed de teste</title><body style="margin:0;background:#fff">
+<div style="position:fixed;top:0;left:0;right:0;height:50px;background:rgb(255,0,255);z-index:9"></div><div id=f style="position:relative;height:6000px"></div>
+<script>const f=document.getElementById('f');let t;
+const p=()=>{const a=Math.floor(scrollY/400)-1,b=Math.ceil((scrollY+innerHeight)/400)+1;
+ if(scrollY+innerHeight>f.offsetHeight-800)f.style.height=f.offsetHeight+4000+'px';
+ for(const x of [...f.children])if(x.dataset.i<a||x.dataset.i>b)x.remove();
+ for(let i=Math.max(0,a);i<=b;i++)if(![...f.children].some(x=>x.dataset.i==i)){const d=document.createElement('div');d.dataset.i=i;d.textContent='Publicação '+i;
+  d.style.cssText=`position:absolute;top:${i*400+60}px;left:0;right:0;height:300px;background:rgb(${i*4},100,50)`;f.append(d)}};
+p();addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(p,60)})</script>"#;
+    let srv = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let porta = srv.server_addr().to_ip().unwrap().port();
+    std::thread::spawn(move || {
+        for r in srv.incoming_requests() {
+            let h = tiny_http::Header::from_bytes("Content-Type", "text/html").unwrap();
+            let _ = r.respond(tiny_http::Response::from_string(PAGINA).with_header(h));
+        }
+    });
+    let a = novo();
+    if !navegador::abrir_para_teste(&a.n, &format!("http://127.0.0.1:{porta}/")).unwrap() {
+        eprintln!("nenhum navegador Chromium instalado: teste ignorado");
+        return;
+    }
+    let mut aba = Value::Null;
+    for _ in 0..50 {
+        if let Some(t) =
+            ok(&a, "navegador", json!({}))["abas"].as_array().unwrap().iter().find(|t| t["titulo"] == "Feed de teste")
+        {
+            aba = t["id"].clone();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let r = ok(&a, "capturar_pagina", json!({"aba": aba, "autorizado": true}));
+    ok(&a, "fechar_navegador", json!({}));
+    let d = ok(&a, "evidencia", json!({"id": r["id"]}));
+    assert!(d["metadados"]["captura"]["trechos"].as_u64().unwrap() > 10);
+    assert!(d["metadados"]["nao_coletados"].to_string().contains("Trecho final"));
+    let (mut linhas, mut borda) = (vec![], vec![]);
+    let mut escala = 1.0;
+    for x in d["arquivos"].as_array().unwrap().iter().filter(|x| x["formato"] == "png") {
+        let i =
+            image::load_from_memory(&binario(&a.n, "arquivo", x["id"].as_str().unwrap()).unwrap()).unwrap().into_rgb8();
+        escala = d["metadados"]["captura"]["pagina"]["escala"].as_f64().unwrap();
+        linhas.extend((0..i.height()).map(|y| i.get_pixel(i.width() / 2, y).0));
+        borda.extend((0..i.height()).map(|y| i.get_pixel(i.width() - 3, y).0));
+    }
+    // Sem barra de rolagem em trecho algum: ela mudaria a largura e desalinharia as emendas.
+    assert_eq!(linhas, borda);
+    let em = |y: f64| linhas[(y * escala) as usize];
+    assert_eq!((linhas.len() as f64 / escala).round(), 20_000.0);
+    // Todas as publicações presentes, na posição certa, e a barra fixa só no começo.
+    for i in 0..49 {
+        for y in [70.0, 200.0, 350.0] {
+            assert_eq!(em(i as f64 * 400.0 + y), [i * 4, 100, 50], "publicação {i}, linha {y}");
+        }
+    }
+    let barra = linhas.iter().filter(|c| **c == [255, 0, 255]).count() as f64 / escala;
+    assert_eq!(barra, 50.0);
+    ok(&a, "gerar_relatorio", json!({"ids": [r["id"]]}));
+}

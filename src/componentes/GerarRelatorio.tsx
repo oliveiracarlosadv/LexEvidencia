@@ -8,6 +8,7 @@ export function GerarRelatorio({ ids, fechar }: { ids: string[]; fechar: (gerou:
   const { ocupado, executar } = useAcao()
   const { dados: ultima } = useDados<{ pasta: string | null }>('pasta_pdf')
   const [consolidado, setConsolidado] = useState(false)
+  const [ampliar, setAmpliar] = useState(true)
   const [escolhida, setEscolhida] = useState<string | null>(null)
   const pasta = escolhida ?? ultima?.pasta ?? null
   const varias = ids.length > 1
@@ -26,13 +27,14 @@ export function GerarRelatorio({ ids, fechar }: { ids: string[]; fechar: (gerou:
         </>
       )}
       {varias && <Marcar marcado={consolidado} aoMudar={setConsolidado}>Reunir tudo em um único PDF</Marcar>}
-      <p className="suave">O aplicativo confere a integridade dos arquivos antes e guarda outra via em RELATORIOS, junto da evidência.</p>
+      <Marcar marcado={ampliar} aoMudar={setAmpliar}>Em capturas compridas, acrescentar ampliações para leitura</Marcar>
+      <p className="suave">Cada captura sai inteira em uma página. O aplicativo confere a integridade dos arquivos antes e guarda outra via em RELATORIOS, junto da evidência.</p>
       <div className="acoes fim">
         <Botao disabled={!!ocupado} onClick={() => fechar(false)}>Cancelar</Botao>
         <Botao variante="primario" disabled={!ultima} ocupado={ocupado === 'gerar'} onClick={() => executar('gerar', async () => {
           const destino = pasta ?? (await escolher())
           if (!destino) return
-          const r = await api<{ arquivos: { id?: string }[] }>('gerar_relatorio', { ids, consolidado, pasta: destino })
+          const r = await api<{ arquivos: { id?: string }[] }>('gerar_relatorio', { ids, consolidado, pasta: destino, sem_ampliacoes: !ampliar })
           const n = r.arquivos.length
           avisar(`${n === 1 ? 'Relatório salvo' : `${n} relatórios salvos`} em ${destino}`)
           const id = r.arquivos[0]?.id

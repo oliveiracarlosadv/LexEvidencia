@@ -42,6 +42,9 @@ fn falha(m: impl std::fmt::Display) -> Erro {
 /// Altura máxima, em pixels reais, de cada imagem. Acima disso o Chromium repete ou corta conteúdo.
 const ALTURA_PARTE: f64 = 12_000.0;
 const MAX_PARTES: usize = 40;
+/// Feeds crescem sem fim ao rolar. A captura vai até a altura que a página tinha ao começar ou,
+/// se for maior, até este limite, em pixels da página.
+const LIMITE_ROLAGEM: u32 = 20_000;
 
 pub fn instalados() -> Vec<(String, PathBuf)> {
     let mut l: Vec<(&str, PathBuf)> = vec![];
@@ -370,9 +373,40 @@ const JS_DADOS: &str = r#"(()=>{
   carregada_em:new Date(performance.timeOrigin).toISOString(),estado:d.readyState,rolagem_interna:interna}})()"#;
 
 /// Percorre a página para acionar imagens de carregamento tardio e volta à posição anterior.
-const JS_ROLAR: &str = r#"(async()=>{const e=document.scrollingElement||document.documentElement,y0=e.scrollTop,t0=Date.now();
- for(let y=0;y<e.scrollHeight&&Date.now()-t0<20000;y+=innerHeight*0.8){window.scrollTo({top:y,behavior:'instant'});await new Promise(r=>setTimeout(r,120))}
- window.scrollTo({top:y0,behavior:'instant'});await new Promise(r=>setTimeout(r,400));return true})()"#;
+/// Guarda amostras do que viu em cada trecho. Se depois elas sumiram, a página descarrega o que sai
+/// da tela, como fazem as redes sociais, e precisa ser capturada trecho a trecho.
+const JS_ROLAR: &str = r#"(async()=>{const e=document.scrollingElement||document.documentElement,y0=e.scrollTop,t0=Date.now(),
+  limite=Math.max(e.scrollHeight,LIMITE),vistos=new Map(),espera=t=>new Promise(r=>setTimeout(r,t));
+ for(let y=0;y<Math.min(e.scrollHeight,limite)&&Date.now()-t0<30000;y+=innerHeight*0.8){
+  window.scrollTo({top:y,behavior:'instant'});await espera(150);
+  for(const fx of [.2,.4,.6,.8])for(const fy of [.2,.4,.6,.8]){
+   const x=document.elementFromPoint(innerWidth*fx,innerHeight*fy);
+   if(x&&x!==document.body&&x!==document.documentElement)vistos.set(x,(x.textContent||'').trim().length)}}
+ window.scrollTo({top:y0,behavior:'instant'});await espera(700);
+ let sumiram=0;
+ for(const [x,n] of vistos)if(!x.isConnected||(x.checkVisibility&&!x.checkVisibility())||(n>0&&!(x.textContent||'').trim()))sumiram++;
+ return {limite,descarrega:sumiram>=3}})()"#;
+
+/// Leva a linha `ALVO` da página para logo abaixo das barras fixas do topo, espera o conteúdo do trecho
+/// carregar e informa quanto da tela as barras fixas, com a sombra, cobrem em cima e embaixo.
+const JS_TRECHO: &str = r#"(async()=>{const e=document.scrollingElement||document.documentElement,alvo=ALVO,H=innerHeight,
+  espera=t=>new Promise(r=>setTimeout(r,t)),
+  presa=x=>{for(;x&&x!==document.documentElement;x=x.parentElement){const p=getComputedStyle(x).position;
+   if(p==='fixed')return true;
+   if(p==='sticky'){const r=x.getBoundingClientRect();if(r.top<=1||r.bottom>=H-1)return true}}return false},
+  cobre=ponto=>{let n=0;for(;n<H*.4;n++){let k=0;
+    for(const f of [.15,.3,.5,.7,.85])if(presa(document.elementFromPoint(innerWidth*f,ponto(n))))k++;
+    if(k<4)return n?n+6:0}return 0},
+  carregando=()=>{for(const x of document.querySelectorAll('img,[aria-busy=true],[role=progressbar]')){
+    const r=x.getBoundingClientRect();if(r.bottom<=0||r.top>=H||r.width<8||r.height<8)continue;
+    if(x.tagName!=='IMG'||!x.complete)return true}return false},
+  estavel=async()=>{const t0=Date.now();let a='',iguais=0;await espera(250);
+   while(Date.now()-t0<6000){const b=document.getElementsByTagName('*').length+' '+e.scrollHeight;
+    iguais=b===a&&!carregando()?iguais+1:0;a=b;if(iguais>=2)return;await espera(150)}};
+ let topo=0;
+ for(let i=0;i<4;i++){window.scrollTo({top:Math.max(0,alvo-topo),behavior:'instant'});await estavel();
+  const c=e.scrollTop>0?cobre(n=>n+.5):0;if(e.scrollTop+c<=alvo+1||c===topo){topo=c;break}topo=c}
+ return {y:e.scrollTop,janela:H,altura:e.scrollHeight,base:cobre(n=>H-n-.5)}})()"#;
 
 struct Pagina {
     dados: Value,
@@ -381,6 +415,82 @@ struct Pagina {
     altura_total: f64,
     altura_capturada: f64,
     mhtml: bool,
+    trechos: usize,
+}
+
+/// PNG e suas dimensões.
+type Imagem = (Vec<u8>, (u32, u32));
+
+/// Junta os trechos, um abaixo do outro, em arquivos de até `ALTURA_PARTE`.
+struct Montagem {
+    atual: Option<image::RgbaImage>,
+    usada: u32,
+    prontas: Vec<Imagem>,
+}
+impl Montagem {
+    fn juntar(&mut self, tela: &image::RgbaImage, mut ini: u32, fim: u32) -> Res<()> {
+        while ini < fim && self.prontas.len() < MAX_PARTES {
+            let folha = self.atual.get_or_insert_with(|| image::RgbaImage::new(tela.width(), ALTURA_PARTE as u32));
+            let n = (fim - ini).min(ALTURA_PARTE as u32 - self.usada);
+            let faixa = image::imageops::crop_imm(tela, 0, ini, tela.width(), n).to_image();
+            image::imageops::replace(folha, &faixa, 0, self.usada as i64);
+            self.usada += n;
+            ini += n;
+            if self.usada == ALTURA_PARTE as u32 {
+                self.fechar()?;
+            }
+        }
+        Ok(())
+    }
+    fn fechar(&mut self) -> Res<()> {
+        if let Some(f) = self.atual.take() {
+            let f = image::imageops::crop_imm(&f, 0, 0, f.width(), self.usada).to_image();
+            self.prontas.push((crate::evidencias::codificar_png(&f)?, f.dimensions()));
+            self.usada = 0;
+        }
+        Ok(())
+    }
+}
+
+/// Captura a página trecho a trecho, cada um com o conteúdo carregado na tela. As barras fixas
+/// aparecem uma vez só. Devolve as imagens, a altura da página, a altura capturada e os trechos.
+fn em_trechos(c: &mut Cdp, limite: f64) -> Res<(Vec<Imagem>, f64, f64, usize)> {
+    let mut m = Montagem { atual: None, usada: 0, prontas: vec![] };
+    let (mut alvo, mut altura, mut trechos) = (0.0f64, f64::MAX, 0);
+    while alvo < altura.min(limite) - 1.0 && m.prontas.len() < MAX_PARTES && trechos < 400 {
+        let r = c.avaliar(&JS_TRECHO.replace("ALVO", &alvo.to_string())).map_err(se_navegou)?;
+        let num = |k: &str| r[k].as_f64().unwrap_or(0.0);
+        let (y, janela) = (num("y"), num("janela").max(1.0));
+        altura = num("altura");
+        let foto = c.chamar("Page.captureScreenshot", json!({"format": "png", "fromSurface": true}))?;
+        let bytes = B64.decode(foto["data"].as_str().unwrap_or("")).map_err(falha)?;
+        let tela = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)?.into_rgba8();
+        let escala = tela.height() as f64 / janela;
+        let ultimo = y + janela >= altura - 1.0;
+        let visivel = if ultimo { janela } else { janela - num("base") };
+        let fim_css = visivel.min(altura.min(limite) - y);
+        let px = |v: f64| ((v * escala).round().max(0.0) as u32).min(tela.height());
+        let (ini, fim) = (px(alvo - y), px(fim_css));
+        if fim <= ini {
+            break;
+        }
+        m.juntar(&tela, ini, fim)?;
+        alvo = y + fim as f64 / escala;
+        trechos += 1;
+    }
+    m.fechar()?;
+    if m.prontas.is_empty() {
+        return Err(falha("a página não informou suas dimensões"));
+    }
+    Ok((m.prontas, altura, alvo.min(altura), trechos))
+}
+
+fn nome_original(i: usize, total: usize) -> String {
+    if total > 1 {
+        format!("original-parte-{:02}.png", i + 1)
+    } else {
+        "original.png".into()
+    }
 }
 
 fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
@@ -395,8 +505,14 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
     c.chamar("Page.enable", json!({}))?;
     c.chamar("Page.bringToFront", json!({}))?;
     c.esperar_carregar();
+    let (mut limite, mut descarrega) = (f64::MAX, false);
     if completa && rolar {
-        c.avaliar(JS_ROLAR).map_err(se_navegou)?;
+        // A barra de rolagem apareceria em cada trecho. Ela some antes de rolar, porque a largura da página
+        // muda junto e os trechos precisam ficar alinhados.
+        let _ = c.chamar("Emulation.setScrollbarsHidden", json!({"hidden": true}));
+        let r = c.avaliar(&JS_ROLAR.replace("LIMITE", &LIMITE_ROLAGEM.to_string())).map_err(se_navegou)?;
+        limite = r["limite"].as_f64().unwrap_or(f64::MAX);
+        descarrega = r["descarrega"] == true;
     }
     let dados = c.avaliar(JS_DADOS).map_err(se_navegou)?;
     let versao = c.chamar("Browser.getVersion", json!({}))?;
@@ -416,27 +532,40 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
     if larg < 1.0 || alt < 1.0 {
         return Err(falha("a página não informou suas dimensões"));
     }
-    let passo = (ALTURA_PARTE / escala).floor();
-    let partes = ((alt / passo).ceil() as usize).clamp(1, MAX_PARTES);
     let mut arquivos = vec![];
-    for i in 0..partes {
-        let y = i as f64 * passo;
-        let h = passo.min(alt - y);
-        let r = c.chamar(
-            "Page.captureScreenshot",
-            json!({"format": "png", "captureBeyondViewport": true, "fromSurface": true,
-            "clip": {"x": x, "y": y0 + y, "width": larg, "height": h, "scale": 1}}),
-        )?;
-        let bytes = B64.decode(r["data"].as_str().unwrap_or("")).map_err(falha)?;
-        let dim =
-            image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png).into_dimensions()?;
-        arquivos.push(ArquivoCapturado {
-            nome: if partes > 1 { format!("original-parte-{:02}.png", i + 1) } else { "original.png".into() },
-            formato: "png",
-            bytes,
-            dimensao: Some(dim),
-        });
+    let (mut total, mut capturada, mut trechos) = (alt, 0.0, 0);
+    if descarrega {
+        let (imagens, t, f, k) = em_trechos(&mut c, limite)?;
+        (total, capturada, trechos) = (t, f, k);
+        let n = imagens.len();
+        for (i, (bytes, dim)) in imagens.into_iter().enumerate() {
+            arquivos.push(ArquivoCapturado { nome: nome_original(i, n), formato: "png", bytes, dimensao: Some(dim) });
+        }
+    } else {
+        let alt = alt.min(limite);
+        let passo = (ALTURA_PARTE / escala).floor();
+        let partes = ((alt / passo).ceil() as usize).clamp(1, MAX_PARTES);
+        for i in 0..partes {
+            let y = i as f64 * passo;
+            let h = passo.min(alt - y);
+            let r = c.chamar(
+                "Page.captureScreenshot",
+                json!({"format": "png", "captureBeyondViewport": true, "fromSurface": true,
+                "clip": {"x": x, "y": y0 + y, "width": larg, "height": h, "scale": 1}}),
+            )?;
+            let bytes = B64.decode(r["data"].as_str().unwrap_or("")).map_err(falha)?;
+            let dim = image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png)
+                .into_dimensions()?;
+            arquivos.push(ArquivoCapturado {
+                nome: nome_original(i, partes),
+                formato: "png",
+                bytes,
+                dimensao: Some(dim),
+            });
+            capturada += h;
+        }
     }
+    let _ = c.chamar("Emulation.setScrollbarsHidden", json!({"hidden": false}));
     let mhtml = c
         .chamar("Page.captureSnapshot", json!({"format": "mhtml"}))
         .ok()
@@ -445,14 +574,7 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
     if let Some(bytes) = mhtml {
         arquivos.push(ArquivoCapturado { nome: "pagina.mhtml".into(), formato: "mhtml", bytes, dimensao: None });
     }
-    Ok(Pagina {
-        dados,
-        versao,
-        arquivos,
-        altura_total: alt,
-        altura_capturada: alt.min(partes as f64 * passo),
-        mhtml: tem,
-    })
+    Ok(Pagina { dados, versao, arquivos, altura_total: total, altura_capturada: capturada, mhtml: tem, trechos })
 }
 
 pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
@@ -473,11 +595,11 @@ pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
     if !p.mhtml {
         nao.push(("Cópia do código da página (MHTML)", "O navegador não conseguiu gerar a cópia.".into()));
     }
-    if p.altura_capturada < p.altura_total {
+    if p.altura_capturada < p.altura_total - 1.0 {
         nao.push((
             "Trecho final da página",
             format!(
-                "A página tem {:.0} px de altura e foram capturados {:.0} px, o limite do aplicativo.",
+                "A página chegou a {:.0} px de altura, e foram capturados os primeiros {:.0} px. Páginas que carregam mais conteúdo ao rolar não têm fim definido. Para registrar o restante, abra cada publicação e capture-a em separado.",
                 p.altura_total, p.altura_capturada
             ),
         ));
@@ -508,7 +630,7 @@ pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
             resolucao: Some(format!("{}×{} (escala {})", tela["largura"], tela["altura"], d["escala"])),
             navegador: Some(json!({"nome": nome, "versao": produto.split('/').nth(1), "produto": produto,
             "user_agent": d["user_agent"], "idioma": d["idioma"], "perfil": "perfil exclusivo do navegador de coleta"})),
-            detalhes: json!({"metodo": if completa {"Página inteira, renderizada pelo navegador de coleta (Chrome DevTools Protocol)"} else {"Parte visível da página no navegador de coleta (Chrome DevTools Protocol)"},
+            detalhes: json!({"trechos": p.trechos, "metodo": if p.trechos > 0 {"Página rolada e fotografada trecho a trecho no navegador de coleta, porque ela descarrega o conteúdo que sai da tela. O aplicativo juntou os trechos na ordem, sem repetir barras fixas (Chrome DevTools Protocol)"} else if completa {"Página inteira, renderizada pelo navegador de coleta (Chrome DevTools Protocol)"} else {"Parte visível da página no navegador de coleta (Chrome DevTools Protocol)"},
             "inicio": crate::util::iso(momento), "fim": crate::util::iso(fim), "pagina": d,
             "altura_total_css": p.altura_total, "altura_capturada_css": p.altura_capturada}),
             nao_coletados: nao,

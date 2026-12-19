@@ -28,6 +28,106 @@ const FONTES: [&[u8]; 4] = [
     include_bytes!("../recursos/fontes/IBMPlexSerif-SemiBold.ttf"),
     include_bytes!("../recursos/fontes/IBMPlexMono-Regular.ttf"),
 ];
+/// Altura máxima de uma ampliação em relação à largura, para ocupar no máximo uma página.
+const PROPORCAO: f64 = 1.25;
+/// Acima desta proporção, a captura inteira em uma página fica pequena demais para ler.
+const PROPORCAO_LEGIVEL: f64 = 2.5;
+
+/// Divide em faixas `(início, altura)`, sem perder nem repetir linhas, e informa se cada uma tem conteúdo.
+/// O corte prefere o espaço de cor única que atravessa a página, como o que separa duas publicações.
+/// Na falta dele, usa o maior espaço vazio, para não atravessar texto nem foto.
+fn faixas(img: &image::RgbaImage) -> Vec<(u32, u32, bool)> {
+    let (w, h) = img.dimensions();
+    // Linha igual à de cima, coluna a coluna: espaço entre blocos, mesmo com margens coloridas.
+    let vazia: Vec<bool> = (0..h)
+        .map(|y| {
+            y == 0
+                || (0..w).all(|x| {
+                    let (a, b) = (img.get_pixel(x, y).0, img.get_pixel(x, y - 1).0);
+                    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 6)
+                })
+        })
+        .collect();
+    let proximas = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 6);
+    // Quanto da largura, em décimos, é ocupado pela maior sequência de uma cor só.
+    let lisura: Vec<u32> = (0..h)
+        .map(|y| {
+            let (mut maior, mut ini) = (0, 0);
+            for x in 1..=w {
+                if x == w || !proximas(img.get_pixel(x, y).0, img.get_pixel(ini, y).0) {
+                    maior = maior.max(x - ini);
+                    ini = x;
+                }
+            }
+            maior * 10 / w
+        })
+        .collect();
+    let max = ((w as f64 * PROPORCAO) as u32).max(1);
+    let mut v = vec![];
+    let mut y = 0;
+    while y < h {
+        let mut alt = max.min(h - y);
+        if y + alt < h {
+            let (mut melhor, mut seguidas) = ((0, 0, 0), 0);
+            for c in max / 2..max {
+                let l = (y + c) as usize;
+                let continua = vazia[l] && lisura[l] == lisura[l - 1];
+                seguidas = if continua { seguidas + 1 } else { 0 };
+                // Espaços de poucas linhas podem ser bordas e só servem se não houver outro.
+                let nota = if seguidas >= 6 { lisura[l] + 1 } else { 0 };
+                if seguidas > 1 && (nota, seguidas) >= (melhor.0, melhor.1) {
+                    melhor = (nota, seguidas, c);
+                }
+            }
+            if melhor.1 > 1 {
+                alt = (melhor.2 - melhor.1 / 2).max(1);
+            }
+        }
+        // Poucas linhas diferentes são só contornos de espaços ainda não carregados. A comparação com a
+        // primeira linha pega fotos de transição suave, em que cada linha quase repete a anterior.
+        let difere = |l: u32| {
+            let n = (0..w).filter(|x| !proximas(img.get_pixel(*x, l).0, img.get_pixel(*x, y).0)).count();
+            n > w as usize / 50
+        };
+        let conteudo = vazia[y as usize..(y + alt) as usize].iter().filter(|x| !**x).count() > 8
+            || (y..y + alt).filter(|l| difere(*l)).count() > 8;
+        v.push((y, alt, conteudo));
+        y += alt;
+    }
+    v
+}
+
+/// PNG, largura e altura.
+type Ampliacao = (Vec<u8>, u32, u32);
+
+/// Ampliações legíveis de uma captura comprida, na ordem. A sobra de um arquivo continua no seguinte.
+fn ampliar(partes: &[(std::path::PathBuf, u32, u32)]) -> Res<(Vec<Ampliacao>, usize)> {
+    let (mut v, mut omitidas) = (vec![], 0);
+    let mut sobra: Option<image::RgbaImage> = None;
+    for (i, (caminho, ..)) in partes.iter().enumerate() {
+        let mut img = image::open(caminho)?.into_rgba8();
+        if let Some(s) = sobra.take() {
+            let mut j = image::RgbaImage::new(img.width().max(s.width()), s.height() + img.height());
+            image::imageops::replace(&mut j, &s, 0, 0);
+            image::imageops::replace(&mut j, &img, 0, s.height() as i64);
+            img = j;
+        }
+        let f = faixas(&img);
+        let total = f.len();
+        for (k, (y, alt, conteudo)) in f.into_iter().enumerate() {
+            let recorte = || image::imageops::crop_imm(&img, 0, y, img.width(), alt).to_image();
+            if k + 1 == total && i + 1 < partes.len() {
+                sobra = Some(recorte());
+            } else if conteudo {
+                v.push((codificar_png(&recorte())?, img.width(), alt));
+            } else {
+                omitidas += 1;
+            }
+        }
+    }
+    Ok((v, omitidas))
+}
+
 /// Altura da imagem única de uma página gravada em partes. Dá mais de 500 pontos por polegada no A4.
 const ALTURA_REUNIDA: u32 = 5_000;
 
@@ -167,9 +267,7 @@ fn bytes_legivel(b: i64) -> String {
 
 fn procedimento(m: &Value) -> Vec<String> {
     let t = m["tipo"].as_str().unwrap_or("");
-    let mut v =
-        vec!["O profissional identificado neste relatório entrou no aplicativo com sua conta e autorizou a captura."
-            .to_string()];
+    let mut v = vec!["O profissional identificado neste relatório autorizou a captura no aplicativo.".to_string()];
     v.push(match t {
         "pagina" => "A página foi aberta em um navegador com perfil exclusivo de coleta. O aplicativo leu o endereço e o título diretamente do navegador e registrou a página inteira, inclusive a parte fora da área visível.".into(),
         "pagina_visivel" => "A página foi aberta em um navegador com perfil exclusivo de coleta. O aplicativo leu o endereço e o título diretamente do navegador e registrou a parte visível.".into(),
@@ -177,6 +275,9 @@ fn procedimento(m: &Value) -> Vec<String> {
         "area" => "O sistema operacional forneceu a imagem da tela no momento indicado. O profissional selecionou uma área, recortada sem perda de qualidade.".into(),
         _ => "O sistema operacional forneceu a imagem da tela inteira.".into(),
     });
+    if let Some(k) = m["captura"]["trechos"].as_u64().filter(|k| *k > 0) {
+        v.push(format!("A página descarrega o conteúdo que sai da tela. Por isso, o aplicativo a fotografou em {k} trechos consecutivos, cada um depois de carregado, e os juntou na ordem. As barras fixas da página aparecem uma só vez."));
+    }
     if m["origem"]["url"]["origem"] == "informada pelo usuário" {
         v.push(
             "A URL foi digitada pelo profissional, porque este modo de captura não tem acesso ao endereço da página."
@@ -258,7 +359,7 @@ struct Item {
     imagens: Vec<(String, Vec<u8>)>,
 }
 
-fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
+fn preparar(n: &Nucleo, id: &str, seq: usize, ampliacoes: bool) -> Res<Item> {
     let ver = evidencias::verificar(n, id)?;
     let e = evidencias::detalhe(n, id)?;
     let m = &e["metadados"];
@@ -278,23 +379,38 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
             originais.push((r.nome, r.caminho, w, h));
         }
     }
-    let mut incluir = |bytes: Vec<u8>, w: u32, h: u64, legenda: String| {
+    let mut incluir = |bytes: Vec<u8>, w: u32, h: u64, rotulo: String, legenda: String| {
         let nome = format!("img-{seq}-{}.png", imagens.len());
-        lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "altura": h, "legenda": legenda}));
+        lista.push(
+            json!({"arquivo": format!("/{nome}"), "largura": w, "altura": h, "rotulo": rotulo, "legenda": legenda}),
+        );
         imagens.push((nome, bytes));
     };
-    if m["tipo"] == "pagina" && originais.len() > 1 {
-        let partes: Vec<_> = originais.iter().map(|o| (o.1.clone(), o.2, o.3)).collect();
-        if let Ok(b) = reunir(&partes) {
-            let w = partes.iter().map(|p| p.1).max().unwrap_or(1);
-            let h = partes.iter().map(|p| p.2 as u64).sum();
-            incluir(b, w, h, format!("página inteira, reunida de {} arquivos ({w} × {h} pixels)", partes.len()));
-        }
+    // As partes de uma página longa formam uma figura só. As telas de vários monitores são capturas distintas.
+    let grupos: Vec<Vec<_>> = if m["tipo"] == "pagina" && originais.len() > 1 {
+        vec![originais]
     } else {
-        for (nome, caminho, w, h) in originais {
-            let Ok(bytes) = std::fs::read(&caminho) else { continue };
-            if image::load_from_memory(&bytes).is_ok() {
-                incluir(bytes, w, h as u64, format!("{nome} ({w} × {h} pixels)"));
+        originais.into_iter().map(|o| vec![o]).collect()
+    };
+    let mut omitidas = 0;
+    for (i, g) in grupos.into_iter().enumerate() {
+        let figura = format!("Figura {}", i + 1);
+        let partes: Vec<_> = g.iter().map(|o| (o.1.clone(), o.2, o.3)).collect();
+        let w = partes.iter().map(|p| p.1).max().unwrap_or(1);
+        let h: u64 = partes.iter().map(|p| p.2 as u64).sum();
+        let (bytes, legenda) = if partes.len() > 1 {
+            (reunir(&partes), format!("captura completa, reunida de {} arquivos ({w} × {h} pixels)", partes.len()))
+        } else {
+            (std::fs::read(&partes[0].0).map_err(Erro::from), format!("{} ({w} × {h} pixels)", g[0].0))
+        };
+        let Some(bytes) = bytes.ok().filter(|b| image::load_from_memory(b).is_ok()) else { continue };
+        incluir(bytes, w, h, figura.clone(), legenda);
+        if ampliacoes && h as f64 > w as f64 * PROPORCAO_LEGIVEL {
+            let (l, o) = ampliar(&partes)?;
+            omitidas += o;
+            let total = l.len();
+            for (k, (b, w, h)) in l.into_iter().enumerate() {
+                incluir(b, w, h as u64, figura.clone(), format!("ampliação {} de {total}", k + 1));
             }
         }
     }
@@ -351,7 +467,7 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
             ["Aplicativo", format!("Lex Evidencia {}", t(&m["aplicativo"]["versao"]))],
         ],
         "originais": arqs(true), "derivados": arqs(false), "metadados_sha256": e["metadados_sha256"],
-        "custodia": custodia(n, id)?, "procedimento": procedimento(m), "nao_coletados": m["nao_coletados"], "imagens": lista,
+        "custodia": custodia(n, id)?, "procedimento": procedimento(m), "nao_coletados": m["nao_coletados"], "imagens": lista, "omitidas": omitidas,
         "assinatura": {"nome": resp["nome"], "registro": format!("{} · {registro}", t(&resp["profissao"]))},
     });
     Ok(Item { dados, imagens })
@@ -366,7 +482,7 @@ fn documento(c: &str) -> String {
     }
 }
 
-fn montar(n: &Nucleo, ids: &[String]) -> Res<Vec<u8>> {
+fn montar(n: &Nucleo, ids: &[String], ampliacoes: bool) -> Res<Vec<u8>> {
     let s = n.exigir()?;
     let esc = n.bd().query_row(
         "SELECT nome,cnpj,endereco,telefone,email,site,cor_primaria,cor_secundaria,logo,logo_formato FROM escritorio", [],
@@ -393,7 +509,7 @@ fn montar(n: &Nucleo, ids: &[String]) -> Res<Vec<u8>> {
     }
     let mut itens = vec![];
     for (i, id) in ids.iter().enumerate() {
-        let it = preparar(n, id, i)?;
+        let it = preparar(n, id, i, ampliacoes)?;
         itens.push(it.dados);
         arquivos.extend(it.imagens.into_iter().map(|(k, b)| (k, Bytes::new(b))));
     }
@@ -421,6 +537,7 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
         evidencias::acesso(n, &s, id)?;
     }
     let pasta = a.opt("pasta");
+    let ampliacoes = !a.logico("sem_ampliacoes");
     // Conferida antes: sem ela, nada é gerado nem registrado pela metade.
     if let Some(p) = &pasta {
         if !Path::new(p).is_dir() {
@@ -443,7 +560,7 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
                 "O PDF único aceita até 60 evidências. Gere um PDF por evidência ou reduza a seleção.",
             ));
         }
-        let pdf = montar(n, &ids)?;
+        let pdf = montar(n, &ids, ampliacoes)?;
         let raiz = crate::armazenamento::raiz_ativa(&n.bd())?;
         let d = raiz.exigir()?.join("RELATORIOS/CONSOLIDADOS");
         std::fs::create_dir_all(&d)?;
@@ -466,7 +583,7 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
         saida.push(json!({"nome": nome, "caminho": d.join(&nome), "sha256": h}));
     } else {
         for id in &ids {
-            let pdf = montar(n, std::slice::from_ref(id))?;
+            let pdf = montar(n, std::slice::from_ref(id), ampliacoes)?;
             let m = motivo(n, id)?;
             let base = if m.is_empty() { format!("relatorio-{id}") } else { m };
             let nome = nome_livre(&base, "pdf", |x| evidencias::nome_ocupado(n, id, "RELATORIOS", x))?;
@@ -525,7 +642,7 @@ pub fn listar(n: &Nucleo) -> Res<Value> {
 
 #[cfg(test)]
 mod testes {
-    use super::{reunir, ALTURA_REUNIDA};
+    use super::{ampliar, reunir, ALTURA_REUNIDA};
     use image::{Rgba, RgbaImage};
 
     #[test]
@@ -547,5 +664,50 @@ mod testes {
         let i = i.unwrap().into_rgba8();
         assert_eq!(i.dimensions(), (25, ALTURA_REUNIDA));
         assert_eq!((i.get_pixel(5, 2_990).0, i.get_pixel(5, 3_010).0), (a, b));
+    }
+    #[test]
+    fn ampliacoes_nao_cortam_conteudo() {
+        // Margem cinza à esquerda e "fotos" de 100 linhas separadas por 20 vazias, em dois arquivos.
+        let d = tempfile::tempdir().unwrap();
+        let foto = |y: u32| y % 120 < 100;
+        let parte = |nome: &str, ini: u32, h: u32, vazio: bool| {
+            let p = d.path().join(nome);
+            RgbaImage::from_fn(300, h, |x, y| {
+                let y = y + ini;
+                match x {
+                    0..20 => Rgba([230, 230, 230, 255]),
+                    _ if !vazio && foto(y) => Rgba([(y * 37 % 200) as u8, (x % 200) as u8, 0, 255]),
+                    _ => Rgba([255; 4]),
+                }
+            })
+            .save(&p)
+            .unwrap();
+            (p, 300, h)
+        };
+        let (l, omitidas) = ampliar(&[parte("a.png", 0, 1_150, false), parte("b.png", 1_150, 1_250, false)]).unwrap();
+        assert_eq!((l.iter().map(|x| x.2).sum::<u32>(), omitidas), (2_400, 0));
+        let mut y = 0;
+        for (_, _, alt) in &l {
+            assert!(*alt <= 375);
+            y += alt;
+            assert!(y == 2_400 || !foto(y), "corte em {y}");
+        }
+        // Fotos de transição suave: cada linha quase repete a anterior, mas não são espaço vazio.
+        let p = d.path().join("d.png");
+        RgbaImage::from_fn(300, 1_200, |x, y| match (x, y % 200) {
+            (60..240, 0..180) => Rgba([(y % 200) as u8, 90, 160, 255]),
+            _ => Rgba([240, 242, 245, 255]),
+        })
+        .save(&p)
+        .unwrap();
+        let (l, omitidas) = ampliar(&[(p, 300, 1_200)]).unwrap();
+        assert_eq!(omitidas, 0);
+        let mut y = 0;
+        for (_, _, alt) in &l {
+            y += alt;
+            assert!(y == 1_200 || y % 200 >= 180, "corte em {y}");
+        }
+        let (l, omitidas) = ampliar(&[parte("c.png", 0, 1_000, true)]).unwrap();
+        assert!(l.is_empty() && omitidas > 0);
     }
 }
