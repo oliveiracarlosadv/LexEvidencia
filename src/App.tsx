@@ -64,6 +64,9 @@ export function App() {
     const r = () => setOnline(navigator.onLine)
     window.addEventListener('online', r)
     window.addEventListener('offline', r)
+    // Ao voltar para o aplicativo, confere se a pasta dos dados continua no lugar.
+    const foco = () => void api<Estado>('estado').then((e) => { if (e.pasta_ausente) return atualizar() }).catch(() => {})
+    window.addEventListener('focus', foco)
     const paradas = [
       escutar<{ fase: string; mensagem?: string }>('encerramento', setSaida),
       escutar<{ resultado: string; detalhe: string }>('backup', (b) =>
@@ -72,13 +75,14 @@ export function App() {
     return () => {
       window.removeEventListener('online', r)
       window.removeEventListener('offline', r)
+      window.removeEventListener('focus', foco)
       paradas.forEach((p) => p())
     }
   }, [atualizar, avisar])
 
   if (falha) return <main className="acesso"><div className="cartao"><h1>Não foi possível iniciar</h1><p>{falha}</p></div></main>
   if (!estado) return null
-  if (estado.pasta_ausente) return <PastaAusente {...estado.pasta_ausente} atualizar={atualizar} />
+  if (estado.pasta_ausente) return <PastaAusente {...estado.pasta_ausente} sistema={estado.sistema} atualizar={atualizar} />
   if (!estado.tem_usuarios) return <PrimeiroUso estado={estado} atualizar={atualizar} />
   if (!perfil) return <Acesso usuarios={estado.usuarios} aoEntrar={(p) => { setPerfil(p); setRota({ tela: 'painel' }); void atualizar() }} />
 

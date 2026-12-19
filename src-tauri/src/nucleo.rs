@@ -142,6 +142,44 @@ impl Nucleo {
         travar(&self.ausente).clone()
     }
 
+    /// Percebe se a pasta foi apagada, movida ou desconectada com o aplicativo aberto. Sem isso, as gravações
+    /// continuariam no banco que foi para a Lixeira.
+    pub fn conferir_pasta(&self) {
+        let sumiu = || self.dados() != self.local && !self.caminho_banco().is_file();
+        if !sumiu() {
+            return;
+        }
+        let mut g = travar(&self.conexao);
+        // Uma restauração troca o arquivo do banco com a conexão presa: confere de novo depois dela.
+        if !sumiu() {
+            return;
+        }
+        let Ok(vazio) = banco::abrir(Path::new(":memory:")) else { return };
+        let dados = self.dados();
+        let raiz = dados.parent().unwrap_or(&dados).to_path_buf();
+        *g = vazio;
+        *travar(&self.dados) = self.local.clone();
+        *travar(&self.ausente) =
+            Some((raiz, "A pasta foi apagada, movida ou desconectada com o aplicativo aberto.".into()));
+        self.sair();
+    }
+
+    /// Desiste da pasta que não foi encontrada e volta ao primeiro uso. Nada é apagado: o endereço antigo
+    /// fica guardado, e a pasta pode ser escolhida de novo se reaparecer.
+    pub fn recomecar(&self) -> Res<()> {
+        let mut g = travar(&self.conexao);
+        if travar(&self.ausente).is_none() {
+            return Err(Erro::permissao());
+        }
+        let novo = banco::abrir(&self.local.join(BANCO))?;
+        let carimbo = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
+        std::fs::rename(self.local.join("pasta.json"), self.local.join(format!("pasta-anterior-{carimbo}.json")))?;
+        *g = novo;
+        *travar(&self.dados) = self.local.clone();
+        *travar(&self.ausente) = None;
+        Ok(())
+    }
+
     /// Passa a usar o banco que já existe em uma pasta LEX_EVIDENCIA. Só vale sem usuários no banco atual.
     pub fn usar_pasta(&self, raiz: &Path) -> Res<()> {
         let mut g = travar(&self.conexao);

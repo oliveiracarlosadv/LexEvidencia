@@ -122,7 +122,7 @@ O aplicativo confere o arquivo e mostra o que será recuperado. Antes de restaur
 
 | Situação | O que fazer |
 |---|---|
-| A pasta dos dados não foi encontrada | Conecte o disco e use **Tentar de novo**. Se a pasta mudou de lugar, use **Localizar pasta**. Se ele foi perdido, restaure um backup em uma nova pasta. |
+| A pasta das evidências foi excluída ou não foi encontrada | Use **Escolher nova pasta** para começar em outro lugar, com novo cadastro ou um backup. Para recuperar a anterior, restaure-a da Lixeira, conecte o disco ou use **Indicar onde ela está**. O aplicativo continua sozinho quando ela voltar. |
 | O navegador de coleta não responde | Feche as janelas dele e abra de novo. |
 | O IP aparece como não coletado | Confira a internet. A captura continua válida, e o motivo fica registrado. |
 | O aplicativo pede uma senha | Essa é a versão 0.1.1 ou anterior. Instale a 0.1.2, que abre sem senha nem código e mantém cadastros, evidências e relatórios. |

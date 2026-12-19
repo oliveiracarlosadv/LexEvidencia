@@ -10,7 +10,7 @@ use crate::{
 use serde_json::{json, Value};
 
 /// Únicos comandos aceitos enquanto a pasta dos dados não for encontrada.
-const SEM_PASTA: [&str; 4] = ["estado", "localizar_pasta", "abrir_site", "sair"];
+const SEM_PASTA: [&str; 6] = ["estado", "localizar_pasta", "recomecar", "abrir_lixeira", "abrir_site", "sair"];
 
 fn estado(n: &Nucleo) -> Res<Value> {
     let sessao = n.sessao_atual().is_some();
@@ -78,7 +78,23 @@ fn abrir_site(v: &Value) -> Res<Value> {
     Ok(Value::Null)
 }
 
+fn abrir_lixeira() -> Res<Value> {
+    #[cfg(target_os = "macos")]
+    let r = std::env::var("HOME").map(|h| open::that_detached(format!("{h}/.Trash")));
+    #[cfg(windows)]
+    let r = Ok::<_, std::env::VarError>(
+        std::process::Command::new("explorer.exe").arg("shell:RecycleBinFolder").spawn().map(|_| ()),
+    );
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = Ok::<_, std::env::VarError>(open::that_detached("trash:///"));
+    match r {
+        Ok(Ok(())) => Ok(Value::Null),
+        _ => Err(Erro::novo("ausente", "Não foi possível abrir a Lixeira. Abra-a pelo sistema.")),
+    }
+}
+
 pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
+    n.conferir_pasta();
     if n.ausente().is_some() && !SEM_PASTA.contains(&cmd) {
         return Err(Erro::novo(
             "pasta_indisponivel",
@@ -93,6 +109,8 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
         "registrar" => usuarios::registrar(n, v),
         "definir_pasta_inicial" => arm::definir_inicial(n, v),
         "localizar_pasta" => arm::localizar(n, v),
+        "recomecar" => n.recomecar().map(|_| Value::Null),
+        "abrir_lixeira" => abrir_lixeira(),
         "inspecionar_backup" => backup::inspecionar(n, v),
         "restaurar_backup" => backup::restaurar(n, v),
         "sair" => {

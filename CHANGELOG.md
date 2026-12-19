@@ -2,6 +2,20 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [0.1.4] - 2026-12-19
+
+### Alterado
+
+- Quando a pasta das evidências é excluída, movida ou desconectada, o aplicativo avisa e pede uma nova. Também ajuda a recuperar a anterior e continua sozinho se ela voltar.
+
+### Adicionado
+
+- Escolha de uma nova pasta quando a anterior não existe mais, com novo cadastro ou backup.
+
+### Corrigido
+
+- Se a pasta sumia com o aplicativo aberto, ele não percebia e podia continuar gravando no banco que estava na Lixeira.
+
 ## [0.1.3] - 2026-12-19
 
 ### Alterado

@@ -638,3 +638,42 @@ p();addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(p,60)})</script>
     assert_eq!(barra, 50.0);
     ok(&a, "gerar_relatorio", json!({"ids": [r["id"]]}));
 }
+
+/// A pasta some com o aplicativo aberto, volta, some de novo e o usuário começa outra.
+#[test]
+fn pasta_apagada_com_o_aplicativo_aberto() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    let raiz = PathBuf::from(ok(&a, "estado", json!({}))["pasta"].as_str().unwrap());
+    let lixeira = a.base.join("lixeira");
+    // O Windows não deixa mover uma pasta com arquivo aberto. Nele, basta o caso da pasta ausente ao abrir.
+    if cfg!(windows) {
+        return;
+    }
+    fs::rename(&raiz, &lixeira).unwrap();
+    assert_eq!(erro(&a, "salvar_cliente", json!({"nome": "X"})), "pasta_indisponivel");
+    let e = ok(&a, "estado", json!({}));
+    assert_eq!((&e["pasta_ausente"]["caminho"], &e["sessao"]), (&json!(raiz), &json!(false)));
+    assert!(!raiz.exists());
+
+    fs::rename(&lixeira, &raiz).unwrap();
+    assert_eq!(erro(&a, "recomecar_inexistente", json!({})), "pasta_indisponivel");
+    ok(&a, "localizar_pasta", json!({}));
+    assert_eq!(erro(&a, "recomecar", json!({})), "permissao");
+    entrar(&a, "admin@teste.invalid");
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+
+    fs::rename(&raiz, &lixeira).unwrap();
+    assert!(ok(&a, "estado", json!({}))["pasta_ausente"].is_object());
+    ok(&a, "recomecar", json!({}));
+    let e = ok(&a, "estado", json!({}));
+    assert!(e["pasta_ausente"].is_null() && e["pasta"].is_null() && e["tem_usuarios"] == false);
+    let outra = a.base.join("outra");
+    fs::create_dir(&outra).unwrap();
+    assert_eq!(ok(&a, "definir_pasta_inicial", json!({"caminho": outra}))["existente"], false);
+    // Antes do novo cadastro, ainda dá para voltar à pasta antiga, que ficou intacta.
+    fs::rename(&lixeira, &raiz).unwrap();
+    assert_eq!(ok(&a, "definir_pasta_inicial", json!({"caminho": raiz}))["existente"], true);
+    entrar(&a, "admin@teste.invalid");
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+}
