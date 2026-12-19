@@ -28,42 +28,32 @@ const FONTES: [&[u8]; 4] = [
     include_bytes!("../recursos/fontes/IBMPlexSerif-SemiBold.ttf"),
     include_bytes!("../recursos/fontes/IBMPlexMono-Regular.ttf"),
 ];
-/// Altura máxima da imagem em relação à largura, para caber legível em uma página A4.
-const PROPORCAO: f64 = 1.3;
-/// Na primeira página o espaço é dividido com o cabeçalho e a identificação.
-const PROPORCAO_INICIAL: f64 = 0.85;
+/// Altura da imagem única de uma página gravada em partes. Dá mais de 500 pontos por polegada no A4.
+const ALTURA_REUNIDA: u32 = 5_000;
 
-/// Divide uma imagem longa em faixas `(início, altura)`, sem perder nem repetir linhas. Cada corte fica no
-/// meio do maior espaço vazio perto do limite, para não atravessar um texto; se não houver, fica no limite.
-fn faixas(img: &image::RgbaImage) -> Vec<(u32, u32)> {
-    let (w, h) = img.dimensions();
-    let lisa = |y: u32| {
-        let p0 = img.get_pixel(0, y).0;
-        (1..w).all(|x| img.get_pixel(x, y).0.iter().zip(p0).all(|(a, b)| a.abs_diff(b) <= 6))
-    };
-    let mut v = vec![];
-    let mut y = 0;
-    while y < h {
-        let prop = if v.is_empty() { PROPORCAO_INICIAL } else { PROPORCAO };
-        let max = ((w as f64 * prop) as u32).max(1);
-        let mut alt = max.min(h - y);
-        if y + alt < h {
-            let minimo = max - max / 4;
-            let (mut melhor, mut vazio) = ((0, 0), 0);
-            for c in minimo..=max {
-                vazio = if lisa(y + c) { vazio + 1 } else { 0 };
-                if vazio >= melhor.0 && vazio > 1 {
-                    melhor = (vazio, c);
-                }
-            }
-            if melhor.0 > 1 {
-                alt = (melhor.1 - melhor.0 / 2).max(1);
-            }
-        }
-        v.push((y, alt));
-        y += alt;
+/// Reúne as partes de uma página muito longa em uma só imagem, reduzida para caber inteira no relatório.
+/// Abre uma parte por vez, para não ocupar memória demais. Os originais não são tocados.
+fn reunir(partes: &[(std::path::PathBuf, u32, u32)]) -> Res<Vec<u8>> {
+    let largura = partes.iter().map(|p| p.1).max().unwrap_or(1);
+    let total: u64 = partes.iter().map(|p| p.2 as u64).sum();
+    let escala = (ALTURA_REUNIDA as f64 / total as f64).min(1.0);
+    let px = |v: f64| (v * escala).round() as u32;
+    let mut tudo =
+        image::RgbaImage::from_pixel(px(largura as f64).max(1), px(total as f64).max(1), image::Rgba([255; 4]));
+    let mut y = 0u64;
+    for (caminho, w, h) in partes {
+        let (ini, fim) = (px(y as f64), px((y + *h as u64) as f64));
+        let img = image::open(caminho)?.into_rgba8();
+        let r = image::imageops::resize(
+            &img,
+            px(*w as f64).max(1),
+            (fim - ini).max(1),
+            image::imageops::FilterType::Triangle,
+        );
+        image::imageops::replace(&mut tudo, &r, 0, ini as i64);
+        y += *h as u64;
     }
-    v
+    codificar_png(&tudo)
 }
 
 /// Mundo fechado: o modelo só enxerga os arquivos colocados aqui. Sem disco e sem rede.
@@ -281,25 +271,30 @@ fn preparar(n: &Nucleo, id: &str, seq: usize) -> Res<Item> {
     let so = &m["dispositivo"]["sistema"];
     let mut imagens = vec![];
     let mut lista = vec![];
-    for r in arquivos_de(n, id)?.iter().filter(|r| r.categoria == "original" && r.formato == "png") {
-        let Ok(bytes) = std::fs::read(&r.caminho) else { continue };
-        let Ok(img) = image::load_from_memory(&bytes) else { continue };
-        let (w, h) = (img.width(), img.height());
-        let parte = ((w as f64 * PROPORCAO) as u32).max(1);
-        if h <= parte {
-            let nome = format!("img-{seq}-{}.png", imagens.len());
-            lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "altura": h, "legenda": format!("{} ({w} × {h} pixels)", r.nome)}));
-            imagens.push((nome, bytes));
-        } else {
-            let img = img.into_rgba8();
-            let partes = faixas(&img);
-            let total = partes.len();
-            for (i, (y, alt)) in partes.into_iter().enumerate() {
-                let c = image::imageops::crop_imm(&img, 0, y, w, alt).to_image();
-                let nome = format!("img-{seq}-{}.png", imagens.len());
-                lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "altura": alt,
-                    "legenda": format!("{} ({w} × {h} pixels), parte {} de {total}", r.nome, i + 1)}));
-                imagens.push((nome, codificar_png(&c)?));
+    // Cada captura aparece inteira, em uma só figura.
+    let mut originais = vec![];
+    for r in arquivos_de(n, id)?.into_iter().filter(|r| r.categoria == "original" && r.formato == "png") {
+        if let Ok((w, h)) = image::image_dimensions(&r.caminho) {
+            originais.push((r.nome, r.caminho, w, h));
+        }
+    }
+    let mut incluir = |bytes: Vec<u8>, w: u32, h: u64, legenda: String| {
+        let nome = format!("img-{seq}-{}.png", imagens.len());
+        lista.push(json!({"arquivo": format!("/{nome}"), "largura": w, "altura": h, "legenda": legenda}));
+        imagens.push((nome, bytes));
+    };
+    if m["tipo"] == "pagina" && originais.len() > 1 {
+        let partes: Vec<_> = originais.iter().map(|o| (o.1.clone(), o.2, o.3)).collect();
+        if let Ok(b) = reunir(&partes) {
+            let w = partes.iter().map(|p| p.1).max().unwrap_or(1);
+            let h = partes.iter().map(|p| p.2 as u64).sum();
+            incluir(b, w, h, format!("página inteira, reunida de {} arquivos ({w} × {h} pixels)", partes.len()));
+        }
+    } else {
+        for (nome, caminho, w, h) in originais {
+            let Ok(bytes) = std::fs::read(&caminho) else { continue };
+            if image::load_from_memory(&bytes).is_ok() {
+                incluir(bytes, w, h as u64, format!("{nome} ({w} × {h} pixels)"));
             }
         }
     }
@@ -426,10 +421,18 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
         evidencias::acesso(n, &s, id)?;
     }
     let pasta = a.opt("pasta");
+    // Conferida antes: sem ela, nada é gerado nem registrado pela metade.
+    if let Some(p) = &pasta {
+        if !Path::new(p).is_dir() {
+            return Err(Erro::novo("ausente", "A pasta escolhida para o PDF não foi encontrada. Escolha outra."));
+        }
+    }
     let carimbo = Local::now().format("%Y%m%d-%H%M%S%3f").to_string();
-    let copiar = |nome: &str, b: &[u8]| -> Res<()> {
-        if let Some(p) = &pasta {
-            gravar_novo(&Path::new(p).join(nome), b)?;
+    // Cada pasta numera por conta própria: na escolhida, o primeiro PDF leva o nome exato do motivo.
+    let copiar = |base: &str, b: &[u8]| -> Res<()> {
+        if let Some(p) = pasta.as_ref().map(Path::new) {
+            let nome = nome_livre(base, "pdf", |x| Ok(p.join(x).exists()))?;
+            gravar_novo(&p.join(nome), b)?;
         }
         Ok(())
     };
@@ -441,12 +444,18 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
             ));
         }
         let pdf = montar(n, &ids)?;
-        let nome = format!("relatorio-consolidado-{carimbo}.pdf");
         let raiz = crate::armazenamento::raiz_ativa(&n.bd())?;
         let d = raiz.exigir()?.join("RELATORIOS/CONSOLIDADOS");
         std::fs::create_dir_all(&d)?;
+        // Com o mesmo motivo em todas, ele dá nome ao PDF.
+        let motivos = ids.iter().map(|id| motivo(n, id)).collect::<Res<std::collections::BTreeSet<_>>>()?;
+        let base = match motivos.iter().next() {
+            Some(m) if motivos.len() == 1 && !m.is_empty() => m.clone(),
+            _ => format!("relatorio-consolidado-{carimbo}"),
+        };
+        let nome = nome_livre(&base, "pdf", |x| Ok(d.join(x).exists()))?;
         let h = gravar_novo(&d.join(&nome), &pdf)?;
-        copiar(&nome, &pdf)?;
+        copiar(&base, &pdf)?;
         atividade(
             &n.bd(),
             s.autor(),
@@ -458,7 +467,9 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
     } else {
         for id in &ids {
             let pdf = montar(n, std::slice::from_ref(id))?;
-            let nome = format!("relatorio-{id}-{carimbo}.pdf");
+            let m = motivo(n, id)?;
+            let base = if m.is_empty() { format!("relatorio-{id}") } else { m };
+            let nome = nome_livre(&base, "pdf", |x| evidencias::nome_ocupado(n, id, "RELATORIOS", x))?;
             let r = anexar(
                 n,
                 &s,
@@ -474,11 +485,28 @@ pub fn gerar(n: &Nucleo, v: &Value) -> Res<Value> {
                     descricao: "Relatório em PDF".into(),
                 },
             )?;
-            copiar(&nome, &pdf)?;
+            copiar(&base, &pdf)?;
             saida.push(r);
         }
     }
+    if let Some(p) = &pasta {
+        crate::banco::definir_config(&n.bd(), "pasta_pdf", p)?;
+    }
     Ok(json!({"arquivos": saida, "pasta": pasta}))
+}
+
+/// Motivo ou descrição da evidência, pronto para ser nome de arquivo.
+fn motivo(n: &Nucleo, id: &str) -> Res<String> {
+    let t: Option<String> =
+        n.bd().query_row("SELECT descricao FROM complementos WHERE evidencia_id=?1", [id], |r| r.get(0)).optional()?;
+    Ok(nome_de_pasta(&t.unwrap_or_default(), 80))
+}
+
+/// Última pasta escolhida para os PDFs, se ainda existir neste computador.
+pub fn pasta_pdf(n: &Nucleo) -> Res<Value> {
+    n.exigir()?;
+    let p = crate::banco::config(&n.bd(), "pasta_pdf")?.filter(|p| Path::new(p).is_dir());
+    Ok(json!({"pasta": p}))
 }
 
 /// Relatórios individuais já emitidos.
@@ -497,35 +525,27 @@ pub fn listar(n: &Nucleo) -> Res<Value> {
 
 #[cfg(test)]
 mod testes {
-    use super::faixas;
+    use super::{reunir, ALTURA_REUNIDA};
     use image::{Rgba, RgbaImage};
 
     #[test]
-    fn corte_nao_atravessa_texto_nem_perde_linhas() {
-        // "Linhas de texto" de 20 px separadas por 10 px em branco.
-        let img =
-            RgbaImage::from_fn(
-                300,
-                2000,
-                |x, y| {
-                    if y % 30 < 20 && x % 4 < 2 {
-                        Rgba([0, 0, 0, 255])
-                    } else {
-                        Rgba([255; 4])
-                    }
-                },
-            );
-        let f = faixas(&img);
-        assert_eq!(f.iter().map(|x| x.1).sum::<u32>(), 2000);
-        let mut y = 0;
-        for (i, (ini, alt)) in f.iter().enumerate() {
-            assert_eq!(*ini, y);
-            y += alt;
-            assert!(*alt <= if i == 0 { 255 } else { 390 });
-            assert!(y == 2000 || y % 30 >= 20, "corte em {y}");
-        }
-        // Sem linha lisa, corta no limite.
-        let cheia = RgbaImage::from_fn(300, 1000, |x, _| Rgba([(x % 256) as u8, 0, 0, 255]));
-        assert_eq!(faixas(&cheia), [(0, 255), (255, 390), (645, 355)]);
+    fn partes_formam_uma_imagem_inteira() {
+        let d = tempfile::tempdir().unwrap();
+        let parte = |nome: &str, h: u32, cor: [u8; 4]| {
+            let p = d.path().join(nome);
+            RgbaImage::from_pixel(100, h, Rgba(cor)).save(&p).unwrap();
+            (p, 100, h)
+        };
+        let (a, b) = ([200, 0, 0, 255], [0, 0, 200, 255]);
+        // Curta: mantém o tamanho e não perde nem repete linhas.
+        let i = image::load_from_memory(&reunir(&[parte("a.png", 30, a), parte("b.png", 20, b)]).unwrap()).unwrap();
+        let i = i.into_rgba8();
+        assert_eq!(i.dimensions(), (100, 50));
+        assert_eq!((i.get_pixel(5, 29).0, i.get_pixel(5, 30).0, i.get_pixel(5, 49).0), (a, b, b));
+        // Longa: reduz na mesma proporção.
+        let i = image::load_from_memory(&reunir(&[parte("c.png", 12_000, a), parte("d.png", 8_000, b)]).unwrap());
+        let i = i.unwrap().into_rgba8();
+        assert_eq!(i.dimensions(), (25, ALTURA_REUNIDA));
+        assert_eq!((i.get_pixel(5, 2_990).0, i.get_pixel(5, 3_010).0), (a, b));
     }
 }

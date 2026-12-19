@@ -47,7 +47,7 @@ Não altere nem apague a pasta `DADOS`. Ela contém o banco do aplicativo. Se a 
 
 Em **Clientes**, cadastre nome, CPF ou CNPJ, telefone, e-mail, endereço e observações. Só o nome é obrigatório. Na captura, escolha o cliente na lista ou use **Cadastrar cliente** sem sair da tela.
 
-Cada profissional vê os próprios clientes. Administradores veem todos. **Ver evidências** abre a biblioteca filtrada pelo cliente.
+**Capturar**, ao lado do nome, abre a captura com o cliente já escolhido. Cada profissional vê os próprios clientes. Administradores veem todos. **Ver evidências** abre a biblioteca filtrada pelo cliente.
 
 Mudar ou excluir um cadastro não altera as evidências, que mantêm o nome informado na captura.
 
@@ -84,6 +84,12 @@ Get-FileHash original.png -Algorithm SHA256
 ```
 
 ## Relatórios
+
+Ao gerar o PDF, escolha a pasta onde ele será salvo. O aplicativo lembra dela na próxima vez, e você pode trocar em **Escolher outra pasta**. Outra via fica em `RELATORIOS`, junto da evidência.
+
+O PDF leva o nome que você cadastrou em **Motivo ou descrição**, até 80 caracteres. Se já houver um arquivo com esse nome, o novo recebe um número, como `Motivo (2).pdf`. Sem motivo cadastrado, o nome é o identificador da evidência.
+
+Cada captura aparece inteira em uma só página. Se ela for muito comprida, a imagem é reduzida para caber, e o texto pode ficar pequeno. O original em tamanho real continua na pasta da evidência. Para destacar um trecho, faça também uma captura com **Capturar só a parte visível**.
 
 O PDF abre com o cabeçalho do escritório, a identificação e o print. Depois vêm os dados técnicos, os hashes, a cadeia de custódia, as instruções para conferência independente, as limitações e as referências normativas.
 

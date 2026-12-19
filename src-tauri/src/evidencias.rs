@@ -577,6 +577,16 @@ pub struct NovoArquivo<'a> {
     pub origem: Option<String>,
     pub descricao: String,
 }
+/// O nome já existe na pasta da evidência ou já foi registrado, ainda que o arquivo tenha sumido.
+pub fn nome_ocupado(n: &Nucleo, id: &str, pasta: &str, nome: &str) -> Res<bool> {
+    let c = n.bd();
+    let p: String = c.query_row("SELECT pasta FROM evidencias WHERE id=?1", [id], |r| r.get(0))?;
+    let rel = format!("{}/{nome}", p.replacen("EVIDENCIAS", pasta, 1));
+    let registrado: bool =
+        c.query_row("SELECT EXISTS(SELECT 1 FROM arquivos WHERE caminho=?1)", [&rel], |r| r.get(0))?;
+    Ok(registrado || raiz_ativa(&c)?.exigir()?.join(relativo_seguro(&rel)?).exists())
+}
+
 pub fn anexar(n: &Nucleo, s: &Sessao, id: &str, f: NovoArquivo) -> Res<Value> {
     let _uso = travar(&n.arquivos_em_uso);
     let (raiz, pasta) = {

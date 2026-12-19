@@ -46,6 +46,8 @@ pub struct Nucleo {
     sessao: Mutex<Option<Sessao>>,
     pub quadro: Mutex<Option<Quadro>>,
     pub navegador: Mutex<Option<Navegador>>,
+    /// Impede que dois pedidos simultâneos abram dois navegadores.
+    pub abrindo_navegador: Mutex<()>,
     /// Impede backup, restauração, migração e gravação de evidência ao mesmo tempo.
     pub arquivos_em_uso: Mutex<()>,
 }
@@ -100,6 +102,7 @@ impl Nucleo {
             sessao: Mutex::new(None),
             quadro: Mutex::new(None),
             navegador: Mutex::new(None),
+            abrindo_navegador: Mutex::new(()),
             arquivos_em_uso: Mutex::new(()),
         };
         n.trazer_banco_antigo();

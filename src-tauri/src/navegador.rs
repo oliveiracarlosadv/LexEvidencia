@@ -19,14 +19,19 @@ use std::{
 use tungstenite::{protocol::WebSocketConfig, Message, WebSocket};
 
 pub struct Navegador {
-    processo: Child,
+    /// Ausente quando o navegador ficou aberto de uma execução anterior e foi reconhecido.
+    processo: Option<Child>,
     porta: u16,
     nome: String,
+    /// Desde quando não há nenhuma janela aberta.
+    sem_paginas: Option<Instant>,
 }
 impl Drop for Navegador {
     fn drop(&mut self) {
-        let _ = self.processo.kill();
-        let _ = self.processo.wait();
+        if let Some(p) = self.processo.as_mut() {
+            let _ = p.kill();
+            let _ = p.wait();
+        }
     }
 }
 
@@ -124,7 +129,7 @@ fn iniciar(caminho: &Path, nome: &str, perfil: &Path, url: &str, extras: &[&str]
         if let Some(porta) =
             std::fs::read_to_string(&marca).ok().and_then(|t| t.lines().next().and_then(|l| l.parse().ok()))
         {
-            return Ok(Navegador { processo, porta, nome: nome.into() });
+            return Ok(Navegador { processo: Some(processo), porta, nome: nome.into(), sem_paginas: None });
         }
         if processo.try_wait()?.is_some() {
             break;
@@ -147,14 +152,33 @@ fn http(porta: u16, metodo: &str, rota: &str) -> Res<Value> {
     Ok(serde_json::from_str(&t)?)
 }
 
+fn perfil_de(n: &Nucleo, nome: &str) -> PathBuf {
+    n.local.join("navegador-coleta").join(nome.replace(' ', "-").to_lowercase())
+}
+
+/// Reconhece um navegador de coleta que continuou aberto depois de o aplicativo fechar de forma
+/// inesperada. O endereço interno gravado no perfil precisa ser o mesmo informado na porta,
+/// para não confundir com outro programa.
+fn reconhecer(n: &Nucleo) -> Option<Navegador> {
+    instalados().into_iter().find_map(|(nome, _)| {
+        let t = std::fs::read_to_string(perfil_de(n, &nome).join("DevToolsActivePort")).ok()?;
+        let mut l = t.lines();
+        let porta: u16 = l.next()?.trim().parse().ok()?;
+        let caminho = l.next()?.trim();
+        let v = http(porta, "GET", "/json/version").ok()?;
+        let confere = caminho.len() > 1 && v["webSocketDebuggerUrl"].as_str().is_some_and(|w| w.ends_with(caminho));
+        confere.then_some(Navegador { processo: None, porta, nome, sem_paginas: None })
+    })
+}
+
 fn porta_ativa(n: &Nucleo) -> Option<(u16, String)> {
     let mut g = travar(&n.navegador);
-    let vivo = match g.as_mut() {
-        Some(b) => matches!(b.processo.try_wait(), Ok(None)),
-        None => false,
-    };
+    let vivo = g.as_mut().is_some_and(|b| match b.processo.as_mut() {
+        Some(p) => matches!(p.try_wait(), Ok(None)),
+        None => TcpStream::connect(("127.0.0.1", b.porta)).is_ok(),
+    });
     if !vivo {
-        *g = None;
+        *g = reconhecer(n);
     }
     g.as_ref().map(|b| (b.porta, b.nome.clone()))
 }
@@ -167,12 +191,31 @@ fn limpar_cache(perfil: &Path) {
     }
 }
 
-/// Abre o navegador de coleta ou uma nova aba nele.
+/// A resposta é um texto simples, e não JSON.
+fn ativar(porta: u16, id: &str) -> Res<()> {
+    let u = format!("http://127.0.0.1:{porta}/json/activate/{id}");
+    let ag: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(5))).build().into();
+    ag.get(&u).call().map_err(falha)?;
+    Ok(())
+}
+
+fn paginas(porta: u16) -> Res<Vec<Value>> {
+    let l = http(porta, "GET", "/json/list")?;
+    Ok(l.as_array().into_iter().flatten().filter(|t| t["type"] == "page").cloned().collect())
+}
+
+/// Abre a página no navegador de coleta. Se ele já estiver aberto, usa a mesma janela,
+/// e uma página já aberta é só trazida para a frente.
 pub fn abrir(n: &Nucleo, v: &Value) -> Res<Value> {
     n.exigir()?;
     let a = Args(v);
     let url = url_web(&a.texto("url", "endereço")?)?;
+    let _vez = travar(&n.abrindo_navegador);
     if let Some((porta, _)) = porta_ativa(n) {
+        if let Some(id) = paginas(porta)?.iter().find(|t| t["url"] == url.as_str()).and_then(|t| t["id"].as_str()) {
+            ativar(porta, id)?;
+            return estado(n);
+        }
         // A URL vai inteira na consulta, codificada para preservar "&" e "#".
         let q: String = url::form_urlencoded::byte_serialize(url.as_bytes()).collect();
         http(porta, "PUT", &format!("/json/new?{}", q.replace('+', "%20")))?;
@@ -184,7 +227,7 @@ pub fn abrir(n: &Nucleo, v: &Value) -> Res<Value> {
         .iter()
         .find(|(x, _)| escolha.as_deref().is_none_or(|e| e == x))
         .ok_or_else(|| Erro::novo("sem_navegador", "Nenhum navegador compatível foi encontrado. Instale o Chrome, Edge, Brave ou Chromium para capturar páginas completas."))?;
-    let perfil = n.local.join("navegador-coleta").join(nome.replace(' ', "-").to_lowercase());
+    let perfil = perfil_de(n, nome);
     limpar_cache(&perfil);
     let b = iniciar(caminho, nome, &perfil, &url, &[])?;
     *travar(&n.navegador) = Some(b);
@@ -203,7 +246,11 @@ pub fn fechar(n: &Nucleo) -> Res<Value> {
         }
         if let Some(b) = travar(&n.navegador).as_mut() {
             let t = Instant::now();
-            while t.elapsed() < Duration::from_secs(4) && matches!(b.processo.try_wait(), Ok(None)) {
+            let mut vivo = || match b.processo.as_mut() {
+                Some(p) => matches!(p.try_wait(), Ok(None)),
+                None => TcpStream::connect(("127.0.0.1", porta)).is_ok(),
+            };
+            while t.elapsed() < Duration::from_secs(4) && vivo() {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
@@ -218,12 +265,20 @@ pub fn estado(n: &Nucleo) -> Res<Value> {
     let Some((porta, nome)) = porta_ativa(n) else {
         return Ok(json!({"aberto": false, "instalados": l, "abas": []}));
     };
-    let abas: Vec<Value> = http(porta, "GET", "/json/list")?
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+    let todas = paginas(porta)?;
+    // No macOS, fechar a janela não encerra o navegador, e o ícone fica no Dock. Sem página por
+    // alguns segundos, ele é encerrado.
+    let ocioso = travar(&n.navegador).as_mut().is_some_and(|b| {
+        b.sem_paginas = todas.is_empty().then(|| b.sem_paginas.unwrap_or_else(Instant::now));
+        b.sem_paginas.is_some_and(|t| t.elapsed() > Duration::from_secs(4))
+    });
+    if ocioso {
+        fechar(n)?;
+        return Ok(json!({"aberto": false, "instalados": l, "abas": []}));
+    }
+    let abas: Vec<Value> = todas
         .into_iter()
-        .filter(|t| t["type"] == "page" && t["url"].as_str().is_some_and(|u| u.starts_with("http")))
+        .filter(|t| t["url"].as_str().is_some_and(|u| u.starts_with("http")))
         .map(|t| json!({"id": t["id"], "titulo": t["title"], "url": t["url"]}))
         .collect();
     Ok(json!({"aberto": true, "nome": nome, "instalados": l, "abas": abas}))
@@ -466,13 +521,8 @@ pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
 #[doc(hidden)]
 pub fn abrir_para_teste(n: &Nucleo, url: &str) -> Res<bool> {
     let Some((nome, p)) = instalados().into_iter().next() else { return Ok(false) };
-    let b = iniciar(
-        &p,
-        &nome,
-        &n.local.join("navegador-teste"),
-        url,
-        &["--headless=new", "--window-size=1200,800", "--no-sandbox"],
-    )?;
+    let b =
+        iniciar(&p, &nome, &perfil_de(n, &nome), url, &["--headless=new", "--window-size=1200,800", "--no-sandbox"])?;
     *travar(&n.navegador) = Some(b);
     Ok(true)
 }

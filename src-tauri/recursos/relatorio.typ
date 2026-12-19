@@ -91,6 +91,9 @@
   set par(leading: 0.5em)
   align(center)[*Figura #(i + 1)* – #g.legenda]
 }
+// Tamanho natural a 110 pontos por polegada, limitado à largura do texto.
+#let largura(g) = calc.min(16, g.largura / 110 * 2.54) * 1cm
+#let altura(g) = largura(g) * g.altura / g.largura
 #let figura(i, g, w) = {
   legenda(i, g)
   v(5pt, weak: true)
@@ -134,19 +137,27 @@
     ]
   ]
 
+  // Cada captura fica inteira em uma só página. A primeira divide a página inicial com o cabeçalho.
+  // Se for alta demais para isso, ganha uma página própria, e os dados da captura vêm antes.
+  #let alta = e.imagens.len() > 0 and altura(e.imagens.first()) > 15cm
+  #if alta [
+    == Dados da captura
+    #ficha(e.conteudo)
+    #pagebreak()
+  ]
+
   == Conteúdo capturado
   #for (i, g) in e.imagens.enumerate() {
-    let w = calc.min(16, g.largura / 110 * 2.54) * 1cm
-    let h = w * g.altura / g.largura
-    if i == 0 and h > 9cm {
-      // Ocupa o restante da primeira página, reduzindo a imagem se for preciso.
+    if (i == 0 and altura(g) > 9cm) or altura(g) > 21cm {
+      if i > 0 { pagebreak(weak: true) }
+      // Ocupa o restante da página, reduzindo a imagem se for preciso.
       block(height: 1fr, width: 100%, layout(s => {
         let livre = s.height - 1.4cm
-        figura(i, g, calc.min(w, livre * g.largura / g.altura))
+        figura(i, g, calc.min(largura(g), livre * g.largura / g.altura))
       }))
       pagebreak(weak: true)
     } else {
-      block(breakable: false, width: 100%, figura(i, g, w))
+      block(breakable: false, width: 100%, figura(i, g, largura(g)))
     }
   }
   #if e.imagens.len() == 0 [A imagem original não pôde ser lida na emissão deste relatório.]
@@ -156,8 +167,10 @@
     #e.motivo_completo
   ]
 
-  == Dados da captura
-  #ficha(e.conteudo)
+  #if not alta [
+    == Dados da captura
+    #ficha(e.conteudo)
+  ]
 
   == Profissional responsável pela coleta
   #ficha(e.responsavel)

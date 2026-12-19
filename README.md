@@ -58,7 +58,7 @@ Dar a advogados, escritórios e outros profissionais uma forma simples de docume
 
 Documento A4 em PDF/A-2b, com texto justificado, corpo 12 e margens de 3 cm à esquerda e em cima e 2 cm à direita e embaixo.
 
-![Primeira página do relatório, com papel timbrado e print, e página com hashes e cadeia de custódia](docs/imagens/relatorio.png)
+![Primeira página do relatório, com papel timbrado e dados da captura, e página com a captura inteira](docs/imagens/relatorio.png)
 
 O papel timbrado usa o que você cadastrar: nome, logotipo, CNPJ ou CPF, OAB, endereço e contatos. O relatório também explica como a parte contrária, o perito ou o juízo pode conferir os hashes sem usar o aplicativo.
 

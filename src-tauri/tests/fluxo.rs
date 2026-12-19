@@ -244,6 +244,22 @@ fn relatorios_e_exportacao() {
     let p = r["arquivos"][1]["caminho"].as_str().unwrap();
     let b = fs::read(p).unwrap();
     assert!(b.starts_with(b"%PDF") && b.len() > 10_000);
+    // Pasta inexistente é recusada antes de gerar. A escolhida recebe cópias idênticas e é lembrada.
+    let total = || ok(&a, "relatorios", json!({})).as_array().unwrap().len();
+    assert_eq!(erro(&a, "gerar_relatorio", json!({"ids": [x], "pasta": a.base.join("nao-existe")})), "ausente");
+    assert_eq!(total(), 2);
+    assert!(ok(&a, "pasta_pdf", json!({}))["pasta"].is_null());
+    let escolhida = a.base.join("disco2");
+    let r = ok(&a, "gerar_relatorio", json!({"ids": [x, y], "pasta": escolhida}));
+    for (i, nome) in r["arquivos"].as_array().unwrap().iter().zip(["Descrição.pdf", "Descrição (2).pdf"]) {
+        assert_eq!(fs::read(escolhida.join(nome)).unwrap(), fs::read(i["caminho"].as_str().unwrap()).unwrap());
+    }
+    // O PDF leva o nome do motivo. Nomes repetidos são numerados, e nada é substituído.
+    let mut nomes: Vec<_> =
+        fs::read_dir(&escolhida).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    nomes.sort();
+    assert_eq!(nomes, ["Descrição (2).pdf", "Descrição.pdf"].map(String::from));
+    assert_eq!(ok(&a, "pasta_pdf", json!({}))["pasta"], json!(escolhida));
     let c = ok(&a, "gerar_relatorio", json!({"ids": [x, y], "consolidado": true, "pasta": a.base.join("bk")}));
     assert_eq!(c["arquivos"].as_array().unwrap().len(), 1);
     assert_eq!(fs::read_dir(a.base.join("bk")).unwrap().count(), 1);
@@ -536,5 +552,24 @@ fn captura_de_pagina_completa() {
     assert!(alturas >= 15_000, "{alturas}");
     assert!(d["arquivos"].as_array().unwrap().iter().any(|x| x["formato"] == "mhtml"));
     assert_eq!(ok(&a, "verificar", json!({"id": r["id"]}))["integra"], true);
+
+    // A mesma página não abre outra aba. Depois de um encerramento inesperado do aplicativo,
+    // o navegador que ficou aberto é reconhecido, e nenhum outro é iniciado.
+    assert_eq!(ok(&a, "abrir_navegador", json!({"url": url}))["abas"].as_array().unwrap().len(), 1);
+    std::mem::forget(a.n.navegador.lock().unwrap().take());
+    let e = ok(&a, "navegador", json!({}));
+    assert_eq!((e["aberto"].as_bool(), e["abas"].as_array().unwrap().len()), (Some(true), 1));
+    let outra = format!("{url}&y=2");
+    for _ in 0..2 {
+        ok(&a, "abrir_navegador", json!({"url": outra}));
+        for _ in 0..50 {
+            if ok(&a, "navegador", json!({}))["abas"].as_array().unwrap().iter().any(|t| t["url"] == outra.as_str()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    assert_eq!(ok(&a, "navegador", json!({}))["abas"].as_array().unwrap().len(), 2);
     ok(&a, "fechar_navegador", json!({}));
+    assert_eq!(ok(&a, "navegador", json!({}))["aberto"], false);
 }

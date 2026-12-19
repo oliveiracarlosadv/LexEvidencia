@@ -147,6 +147,7 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
         // Relatórios e histórico
         "gerar_relatorio" => relatorio::gerar(n, v),
         "relatorios" => relatorio::listar(n),
+        "pasta_pdf" => relatorio::pasta_pdf(n),
         "atividades" => ev::atividades(n, v),
         "conferir_atividades" => {
             n.exigir_admin()?;

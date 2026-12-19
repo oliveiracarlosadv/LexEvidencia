@@ -24,11 +24,11 @@ interface Area { x: number; y: number; largura: number; altura: number }
 const OUTRO = '\u0000outro'
 const VAZIO = { cliente: '', processo: '', descricao: '', url: '', titulo: '' }
 
-export function Captura({ navegar, estado }: { navegar: Navegar; estado: Estado }) {
+export function Captura({ navegar, estado, cliente }: { navegar: Navegar; estado: Estado; cliente?: string }) {
   const { ocupado, executar } = useAcao()
   const { avisar } = useAmbiente()
   const [modo, setModo] = useState<Modo>('pagina')
-  const [f, setF] = useState(VAZIO)
+  const [f, setF] = useState({ ...VAZIO, cliente: cliente ?? '' })
   const [autorizado, setAutorizado] = useState(false)
   const filtros = useDados<{ clientes: string[]; processos: string[] }>('opcoes_filtro')
 
@@ -123,13 +123,13 @@ function Pagina({ ocupado, autorizado, capturar, executar }: Comum) {
     )
   return (
     <div className="pilha">
-      <p>Abra a página no navegador de coleta, que tem um perfil separado do seu. Entre na sua conta nele, se o conteúdo exigir, e volte aqui para capturar.</p>
+      <p>Abra a página no navegador de coleta, que tem um perfil separado do seu. Entre na sua conta nele, se o conteúdo exigir, e volte aqui para capturar. Ele aparece no Dock ou na barra de tarefas como um segundo navegador, e as próximas páginas abrem nele mesmo.</p>
       <form className="linha-campos" onSubmit={(e) => { e.preventDefault(); void executar('abrir', async () => setDados(await api<Nav>('abrir_navegador', { url, navegador: navegador || nav.instalados[0] }))) }}>
         <Campo rotulo="Endereço da página" value={url} aoMudar={setUrl} placeholder="https://" required />
         {!nav.aberto && nav.instalados.length > 1 && (
           <Selecao rotulo="Navegador" valor={navegador || nav.instalados[0]!} aoMudar={setNavegador} opcoes={nav.instalados.map((n) => [n, n])} />
         )}
-        <Botao type="submit" icone={<ExternalLink size={16} />} ocupado={ocupado === 'abrir'}>{nav.aberto ? 'Abrir em nova aba' : 'Abrir página'}</Botao>
+        <Botao type="submit" icone={<ExternalLink size={16} />} ocupado={ocupado === 'abrir'}>Abrir página</Botao>
       </form>
       {nav.aberto && (
         <>

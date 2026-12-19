@@ -1,26 +1,42 @@
+import { FolderOpen } from 'lucide-react'
 import { useState } from 'react'
 import { api, escolherPasta } from '../servicos/nucleo'
-import { Botao, Janela, Marcar, useAcao, useAmbiente } from './base'
+import { Botao, Janela, Marcar, useAcao, useAmbiente, useDados } from './base'
 
 export function GerarRelatorio({ ids, fechar }: { ids: string[]; fechar: (gerou: boolean) => void }) {
   const { avisar } = useAmbiente()
   const { ocupado, executar } = useAcao()
+  const { dados: ultima } = useDados<{ pasta: string | null }>('pasta_pdf')
   const [consolidado, setConsolidado] = useState(false)
-  const [pasta, setPasta] = useState<string | null>(null)
+  const [escolhida, setEscolhida] = useState<string | null>(null)
+  const pasta = escolhida ?? ultima?.pasta ?? null
   const varias = ids.length > 1
+  const escolher = async () => {
+    const p = await escolherPasta('Onde salvar o relatório em PDF')
+    if (p) setEscolhida(p)
+    return p
+  }
   return (
     <Janela titulo={varias ? `Relatório de ${ids.length} evidências` : 'Relatório em PDF'} fechar={() => !ocupado && fechar(false)}>
-      <p>A integridade dos arquivos é conferida antes, e o resultado consta no documento. O PDF fica na pasta de relatórios.</p>
+      <p>{pasta ? 'O PDF será salvo nesta pasta:' : 'Ao gerar, você escolhe a pasta onde o PDF será salvo.'}</p>
+      {pasta && (
+        <>
+          <p className="caminho">{pasta}</p>
+          <div><Botao icone={<FolderOpen size={16} />} disabled={!!ocupado} onClick={() => executar('pasta', escolher)}>Escolher outra pasta</Botao></div>
+        </>
+      )}
       {varias && <Marcar marcado={consolidado} aoMudar={setConsolidado}>Reunir tudo em um único PDF</Marcar>}
-      {pasta && <p className="caminho">Cópia em: {pasta}</p>}
+      <p className="suave">O aplicativo confere a integridade dos arquivos antes e guarda outra via em RELATORIOS, junto da evidência.</p>
       <div className="acoes fim">
-        <Botao disabled={!!ocupado} onClick={() => executar('pasta', async () => setPasta((await escolherPasta('Salvar uma cópia em')) ?? pasta))}>Salvar cópia em outra pasta</Botao>
         <Botao disabled={!!ocupado} onClick={() => fechar(false)}>Cancelar</Botao>
-        <Botao variante="primario" ocupado={ocupado === 'gerar'} onClick={() => executar('gerar', async () => {
-          const r = await api<{ arquivos: { id?: string }[] }>('gerar_relatorio', { ids, consolidado, pasta })
-          avisar(`${r.arquivos.length} relatório(s) gerado(s).`)
+        <Botao variante="primario" disabled={!ultima} ocupado={ocupado === 'gerar'} onClick={() => executar('gerar', async () => {
+          const destino = pasta ?? (await escolher())
+          if (!destino) return
+          const r = await api<{ arquivos: { id?: string }[] }>('gerar_relatorio', { ids, consolidado, pasta: destino })
+          const n = r.arquivos.length
+          avisar(`${n === 1 ? 'Relatório salvo' : `${n} relatórios salvos`} em ${destino}`)
           const id = r.arquivos[0]?.id
-          if (r.arquivos.length === 1) await api('abrir', id ? { arquivo: id } : { local: 'consolidados' })
+          if (n === 1) await api('abrir', id ? { arquivo: id } : { local: 'consolidados' })
           fechar(true)
         })}>Gerar PDF</Botao>
       </div>

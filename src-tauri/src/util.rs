@@ -248,6 +248,17 @@ pub fn nome_de_pasta(texto: &str, maximo: usize) -> String {
     nome
 }
 
+/// Primeiro nome livre: "Motivo.pdf", "Motivo (2).pdf", "Motivo (3).pdf".
+pub fn nome_livre(base: &str, extensao: &str, ocupado: impl Fn(&str) -> Res<bool>) -> Res<String> {
+    let mut nome = format!("{base}.{extensao}");
+    let mut i = 2;
+    while ocupado(&nome)? {
+        nome = format!("{base} ({i}).{extensao}");
+        i += 1;
+    }
+    Ok(nome)
+}
+
 /// Pasta do processo, com uma subpasta por data e, nela, uma por motivo.
 pub fn pasta_do_caso(processo: &str, data: &str, motivo: &str) -> String {
     let ou = |t: String, padrao: &str| if t.is_empty() { padrao.to_string() } else { t };

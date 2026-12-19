@@ -2,6 +2,24 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [0.1.3] - 2026-12-19
+
+### Alterado
+
+- O relatório em PDF é salvo na pasta que você escolher ao gerar. O aplicativo lembra da última pasta e mantém outra via em `RELATORIOS`.
+- O PDF leva o nome cadastrado em Motivo ou descrição. Nomes repetidos são numerados, e nenhum arquivo é substituído.
+- Cada captura aparece inteira em uma só página do relatório, sem divisão. As compridas ganham uma página própria e são reduzidas para caber.
+- Abrir de novo a mesma página só a traz para a frente, sem criar outra aba.
+
+### Adicionado
+
+- Botão Capturar em Clientes, que abre a captura com o cliente já escolhido.
+
+### Corrigido
+
+- O navegador de coleta que ficava aberto quando o aplicativo era encerrado à força é reconhecido e reaproveitado. Antes, o aplicativo tentava abrir outro.
+- No macOS, o navegador de coleta é encerrado quando todas as janelas dele são fechadas, com a tela de captura aberta.
+
 ## [0.1.2] - 2026-12-19
 
 ### Alterado

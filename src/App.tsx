@@ -17,7 +17,8 @@ import { api, definirAoPerderSessao, encerrarAgora, escutar, mensagemDe } from '
 import type { Estado, Perfil } from './servicos/tipos'
 
 export type Rota =
-  | { tela: 'painel' | 'captura' | 'clientes' | 'biblioteca' | 'relatorios' | 'historico' }
+  | { tela: 'painel' | 'clientes' | 'biblioteca' | 'relatorios' | 'historico' }
+  | { tela: 'captura'; cliente?: string }
   | { tela: 'evidencia'; id: string }
   | { tela: 'configuracoes'; aba?: AbaConfig }
 export type Navegar = (r: Rota) => void
@@ -115,7 +116,7 @@ export function App() {
           <Alerta>Informe de novo o CPF e o telefone no <button type="button" className="ligacao" onClick={() => setRota({ tela: 'configuracoes', aba: 'perfil' })}>seu perfil</button>. Eles estavam cifrados com a senha, que não existe mais.</Alerta>
         )}
         {rota.tela === 'painel' && <Painel navegar={setRota} />}
-        {rota.tela === 'captura' && <Captura navegar={setRota} estado={estado} />}
+        {rota.tela === 'captura' && <Captura navegar={setRota} estado={estado} cliente={rota.cliente} />}
         {rota.tela === 'biblioteca' && <Biblioteca navegar={setRota} perfil={perfil} />}
         {rota.tela === 'clientes' && <Clientes navegar={setRota} perfil={perfil} />}
         {rota.tela === 'evidencia' && <DetalheEvidencia key={rota.id} id={rota.id} navegar={setRota} perfil={perfil} />}

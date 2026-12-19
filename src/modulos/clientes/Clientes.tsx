@@ -1,4 +1,4 @@
-import { UserPlus } from 'lucide-react'
+import { Camera, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import type { Navegar } from '../../App'
 import { Alerta, Botao, Cabecalho, Campo, useAcao, useAmbiente, useDados, Vazio } from '../../componentes/base'
@@ -43,6 +43,7 @@ export function Clientes({ navegar, perfil }: { navegar: Navegar; perfil: Perfil
                   <td className="num">{c.evidencias}</td>
                   <td>
                     <div className="acoes">
+                      <Botao variante="primario" icone={<Camera size={16} />} onClick={() => navegar({ tela: 'captura', cliente: c.nome })} aria-label={`Capturar para ${c.nome}`}>Capturar</Botao>
                       <Botao onClick={() => setEdicao(c)} aria-label={`Editar ${c.nome}`}>Editar</Botao>
                       <Botao disabled={!c.evidencias} onClick={() => { filtrarPorCliente(c.nome); navegar({ tela: 'biblioteca' }) }} aria-label={`Ver evidências de ${c.nome}`}>Ver evidências</Botao>
                       <Botao onClick={() => excluir(c)} aria-label={`Excluir ${c.nome}`}>Excluir</Botao>
