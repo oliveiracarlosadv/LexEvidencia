@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lex Evidencia">
+<title>Lex Evidencia</title>
+<rect width="512" height="512" rx="112" fill="#2F4A2B"/><g transform="translate(36 36) scale(.84)"><circle cx="212" cy="212" r="138" fill="none" stroke="#F6F4EA" stroke-width="36"/>
+<path d="M312 312 L372 372" stroke="#F6F4EA" stroke-width="30"/>
+<path d="M366 366 L436 436" stroke="#E0B83C" stroke-width="58" stroke-linecap="round"/>
+<path d="M152 160 H272 M152 264 H236" stroke="#F6F4EA" stroke-width="20" stroke-linecap="round"/>
+<rect x="134" y="190" width="156" height="44" rx="8" fill="#E0B83C"/></g>
+</svg>

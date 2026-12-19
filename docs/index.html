@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lex Evidencia</title>
+<meta name="description" content="Aplicativo gratuito e de código aberto para capturar, documentar e preservar evidências digitais.">
+<link rel="icon" href="imagens/favicon.svg">
+<style>
+@font-face{font-family:Plex;src:url(fontes/IBMPlexSans-Regular.ttf)}
+@font-face{font-family:Plex;font-weight:600;src:url(fontes/IBMPlexSans-SemiBold.ttf)}
+@font-face{font-family:PlexSerif;font-weight:600;src:url(fontes/IBMPlexSerif-SemiBold.ttf)}
+:root{color-scheme:light dark;--f:#fff;--t:#1c211b;--s:#586055;--l:#d5dad2;--v:#2f4a2b;--sv:#fff;--q:#f1f4ee}
+@media(prefers-color-scheme:dark){:root{--f:#171b16;--t:#e9ede6;--s:#a5aea0;--l:#353c33;--v:#a9c79f;--sv:#14200f;--q:#1f241e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--f);color:var(--t);font:17px/1.6 Plex,system-ui,sans-serif}
+main,header,footer{max-width:960px;margin:auto;padding:0 24px}
+header{padding-top:36px}
+header img{width:260px;max-width:70%}
+h1{font:600 clamp(32px,5.5vw,52px)/1.12 PlexSerif,serif;max-width:17ch;margin:56px 0 18px;text-wrap:balance}
+h2{font:600 26px/1.25 PlexSerif,serif;margin:64px 0 12px}
+p{max-width:64ch;margin:0 0 16px}
+a{color:inherit;text-underline-offset:3px}
+.acoes{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 44px}
+.acoes a{padding:10px 18px;border-radius:6px;border:1px solid var(--s);text-decoration:none}
+.acoes a:first-child{background:var(--v);border-color:var(--v);color:var(--sv);font-weight:600}
+.acoes a:hover{text-decoration:underline}
+a:focus-visible{outline:2px solid var(--v);outline-offset:3px}
+figure{margin:0}
+figure img{width:100%;height:auto;border:1px solid var(--l);border-radius:8px;display:block}
+dl{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:0 24px;margin:0}
+dt,dd{margin:0;padding:12px 0;border-bottom:1px solid var(--l)}
+dt{font-weight:600}
+@media(max-width:560px){dl{grid-template-columns:1fr}dt{border:0;padding-bottom:0}dd{padding-top:2px}}
+li{max-width:64ch;margin-bottom:8px}
+ul{padding-left:20px}
+footer{margin-top:72px;padding-block:24px 40px;color:var(--s);font-size:15px}
+</style>
+</head>
+<body>
+<header>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="imagens/logo-escuro.svg"><img src="imagens/logo-claro.svg" alt="Lex Evidencia"></picture>
+</header>
+<main>
+  <h1>Registre a prova digital antes que ela mude</h1>
+  <p>O Lex Evidencia captura páginas, telas e janelas, guarda o original com hash SHA-256 e gera o relatório em PDF. É gratuito, de código aberto e funciona no seu computador.</p>
+  <div class="acoes">
+    <a href="https://github.com/oliveiracarlosadv/LexEvidencia#instalar">Como instalar</a>
+    <a href="https://github.com/oliveiracarlosadv/LexEvidencia">Ver código-fonte</a>
+  </div>
+  <figure><img src="imagens/evidencia.png" width="1280" height="800" alt="Tela de uma evidência, com a imagem capturada, os dados técnicos e as ações disponíveis"></figure>
+
+  <h2>O que fica registrado</h2>
+  <dl>
+    <dt>Conteúdo</dt><dd>Página inteira, tela, janela ou área, com URL, domínio e título quando disponíveis.</dd>
+    <dt>Contexto</dt><dd>Data, horário, fuso, IP público da conexão, navegador, sistema e resolução.</dd>
+    <dt>Responsável</dt><dd>Profissional autenticado, com registro e CPF parcialmente oculto.</dd>
+    <dt>Integridade</dt><dd>SHA-256 de cada original e dos dados técnicos, com nova conferência quando você quiser.</dd>
+    <dt>Lacunas</dt><dd>O que não pôde ser coletado aparece no relatório, com o motivo.</dd>
+  </dl>
+
+  <h2>Seus arquivos, na sua pasta</h2>
+  <p>Você escolhe onde guardar, inclusive em um disco externo. O aplicativo faz backups conferidos, restaura sem trocar arquivos às escondidas e não envia imagens, documentos ou dados pessoais.</p>
+
+  <h2>O que ele não faz</h2>
+  <ul>
+    <li>Não comprova quem publicou o conteúdo. O IP registrado é o de quem capturou.</li>
+    <li>Não emite carimbo do tempo. O horário é o do computador.</li>
+    <li>Não substitui ata notarial nem perícia, quando exigidas.</li>
+  </ul>
+</main>
+<footer>Licença MIT. Criado por Carlos Alexandre Albuquerque Oliveira, da Lex Tecnologias. Tecnologia de advogado para advogado.</footer>
+</body>
+</html>
