@@ -62,7 +62,7 @@ Documento A4 em PDF/A-2b, com texto justificado, corpo 12 e margens de 3 cm à e
 
 O papel timbrado usa o que você cadastrar: nome, logotipo, CNPJ ou CPF, OAB, endereço e contatos. O relatório também explica como a parte contrária, o perito ou o juízo pode conferir os hashes sem usar o aplicativo.
 
-As imagens desta página usam dados de demonstração. Elas mostram a versão 0.1.2, em preparação. O uso sem senha, o papel timbrado com OAB e CPF, a cadeia de custódia no relatório, o cadastro de clientes e a organização por processo chegam nela.
+As imagens desta página usam dados de demonstração.
 
 ## Recursos
 
