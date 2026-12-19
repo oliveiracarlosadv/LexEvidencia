@@ -62,6 +62,8 @@ jobs:
           mkdir ../saida
           find . -type f -exec cp -n {} ../saida/ \;
           cd ../saida
+          # O GitHub troca espaços por pontos nos nomes; a lista de hashes precisa usar os nomes finais.
+          for f in *\ *; do [ -e "$f" ] && mv -- "$f" "${f// /.}"; done
           sha256sum -- * > ../SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
             --title "Lex Evidencia $GITHUB_REF_NAME" --notes "Veja o CHANGELOG.md." -- * ../SHA256SUMS.txt

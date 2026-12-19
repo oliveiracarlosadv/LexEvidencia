@@ -38,7 +38,7 @@ Os arquivos ficam na pasta que você escolhe. O aplicativo não usa servidor pr�
 
 Requisitos: macOS 11 ou mais recente, Windows 10 ou 11, ou Linux com WebKitGTK 4.1 e PipeWire recente, como o Ubuntu 24.04. A captura de página completa precisa do Chrome, Edge, Brave ou Chromium instalado.
 
-Os instaladores ficam em [Releases](https://github.com/oliveiracarlosadv/LexEvidencia/releases), quando publicados. Enquanto não houver uma versão para o seu sistema, compile a partir do código.
+Baixe o instalador do seu sistema em [Releases](https://github.com/oliveiracarlosadv/LexEvidencia/releases). A versão 0.1.0 é um pré-lançamento: os instaladores de Windows, Linux e Mac Intel ainda não foram testados em um computador real.
 
 Os instaladores não têm assinatura digital paga. No macOS, se o sistema bloquear a abertura, vá em Ajustes do Sistema, Privacidade e Segurança, e escolha Abrir Mesmo Assim. No Windows, o SmartScreen pode pedir confirmação.
 
