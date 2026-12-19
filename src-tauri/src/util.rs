@@ -208,6 +208,16 @@ pub fn email_valido(s: &str) -> bool {
         && !s.chars().any(char::is_whitespace)
 }
 
+/// O Windows devolve caminhos com o prefixo `\\?\`, que confunde outros programas. Em pastas de rede ele vem como
+/// `\\?\UNC\servidor\pasta` e precisa voltar a ser `\\servidor\pasta`.
+pub fn sem_prefixo_longo(p: &Path) -> PathBuf {
+    let t = p.to_string_lossy();
+    if let Some(rede) = t.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rede}"));
+    }
+    t.strip_prefix(r"\\?\").map(PathBuf::from).unwrap_or_else(|| p.to_path_buf())
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -245,5 +255,13 @@ mod testes {
             assert!(relativo_seguro(r).is_err(), "{r}");
         }
         assert!(relativo_seguro("EVIDENCIAS/2026/12/a.png").is_ok());
+    }
+
+    #[test]
+    fn prefixo_longo_do_windows() {
+        let f = |x: &str| super::sem_prefixo_longo(std::path::Path::new(x)).to_string_lossy().to_string();
+        assert_eq!(f(r"\\?\C:\Casos"), r"C:\Casos");
+        assert_eq!(f(r"\\?\UNC\servidor\casos"), r"\\servidor\casos");
+        assert_eq!(f("/Users/x"), "/Users/x");
     }
 }

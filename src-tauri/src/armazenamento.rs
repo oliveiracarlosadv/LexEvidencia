@@ -80,9 +80,7 @@ pub fn testar_escrita(p: &Path) -> Res<()> {
 /// Cria (ou reaproveita) a estrutura LEX_EVIDENCIA dentro da pasta escolhida.
 pub fn preparar(escolhida: &Path) -> Res<PathBuf> {
     testar_escrita(escolhida)?;
-    let base = fs::canonicalize(escolhida)?;
-    // O Windows devolve o prefixo \\?\, que confunde outros programas.
-    let base = PathBuf::from(base.to_string_lossy().trim_start_matches(r"\\?\").to_string());
+    let base = crate::util::sem_prefixo_longo(&fs::canonicalize(escolhida)?);
     let raiz = if base.file_name().is_some_and(|n| n == RAIZ) { base } else { base.join(RAIZ) };
     for p in PASTAS {
         fs::create_dir_all(raiz.join(p))?;

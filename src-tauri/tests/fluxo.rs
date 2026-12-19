@@ -6,6 +6,7 @@ use lex_evidencia::{
     evidencias::{codificar_png, registrar, ArquivoCapturado, Captura},
     navegador,
     nucleo::Nucleo,
+    util,
 };
 use serde_json::{json, Value};
 use std::{
@@ -28,7 +29,7 @@ fn usuario(email: &str) -> Value {
 
 fn vazio() -> Amb {
     let d = tempfile::tempdir().unwrap();
-    let base = fs::canonicalize(d.path()).unwrap();
+    let base = util::sem_prefixo_longo(&fs::canonicalize(d.path()).unwrap());
     for p in ["disco", "disco2", "bk"] {
         fs::create_dir(base.join(p)).unwrap();
     }
