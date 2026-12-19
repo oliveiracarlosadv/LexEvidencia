@@ -1,0 +1,67 @@
+# Gera instaladores para os três sistemas. Com uma tag v*, cria um rascunho de versão para revisão.
+name: Instaladores
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  gerar:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sistema: macos-latest, alvo: universal-apple-darwin }
+          - { sistema: windows-latest, alvo: x86_64-pc-windows-msvc }
+          - { sistema: ubuntu-22.04, alvo: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Instalar bibliotecas do Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev patchelf \
+            libpipewire-0.3-dev libxcb1-dev libxrandr-dev libdbus-1-dev libegl1-mesa-dev libgbm-dev libwayland-dev libclang-dev
+      - run: npm ci
+      - run: npm run tauri build -- --target ${{ matrix.alvo }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/${{ matrix.alvo }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.alvo }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.alvo }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.alvo }}/release/bundle/deb/*.deb
+            src-tauri/target/${{ matrix.alvo }}/release/bundle/rpm/*.rpm
+            src-tauri/target/${{ matrix.alvo }}/release/bundle/appimage/*.AppImage
+  rascunho:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: gerar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: instaladores, merge-multiple: true }
+      - name: Criar rascunho com os hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd instaladores
+          mkdir ../saida
+          find . -type f -exec cp -n {} ../saida/ \;
+          cd ../saida
+          sha256sum -- * > ../SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "Lex Evidencia $GITHUB_REF_NAME" --notes "Veja o CHANGELOG.md." -- * ../SHA256SUMS.txt
