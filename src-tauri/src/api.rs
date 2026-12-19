@@ -148,6 +148,7 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
         "abrir_navegador" => navegador::abrir(n, v),
         "fechar_navegador" => n.exigir().and_then(|_| navegador::fechar(n)),
         "capturar_pagina" => navegador::capturar(n, v),
+        "parar_captura" => navegador::parar(n),
         // Evidências
         "painel" => ev::painel(n, v),
         "evidencias" => ev::listar(n, v),

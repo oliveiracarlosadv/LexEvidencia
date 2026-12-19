@@ -2,6 +2,16 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [0.1.5] - 2026-12-19
+
+### Adicionado
+
+- Botão Parar captura, durante a captura de página. A rolagem é interrompida e nada é salvo.
+
+### Corrigido
+
+- A página continua carregando durante a captura mesmo com outra janela na frente do navegador de coleta.
+
 ## [0.1.4] - 2026-12-19
 
 ### Alterado

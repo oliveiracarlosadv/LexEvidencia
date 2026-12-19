@@ -17,7 +17,7 @@ Se você já tem um backup, escolha a pasta e use **Já tenho um backup**.
 3. Se precisar, entre na sua conta e navegue até o conteúdo.
 4. Volte ao aplicativo, selecione a aba, marque a autorização e use **Capturar página**.
 
-Páginas muito longas são gravadas em partes. Em redes sociais, o aplicativo rola a página e fotografa trecho a trecho, o que pode levar um ou dois minutos. Não mexa no navegador de coleta enquanto isso. Feeds sem fim são registrados até 20 mil pixels. Para provar uma publicação específica, abra-a e capture só ela: o resultado é mais legível. O aplicativo também guarda uma cópia MHTML, que abre no Chrome ou no Edge.
+Páginas muito longas são gravadas em partes. Em redes sociais, o aplicativo rola a página e fotografa trecho a trecho, o que pode levar um ou dois minutos. Não mexa no navegador de coleta enquanto isso. Para desistir, use **Parar captura**: nada é salvo. Feeds sem fim são registrados até 20 mil pixels. Para provar uma publicação específica, abra-a e capture só ela: o resultado é mais legível. O aplicativo também guarda uma cópia MHTML, que abre no Chrome ou no Edge.
 
 Em conversas com rolagem própria, como no WhatsApp Web, só o trecho visível aparece. Role e capture cada parte.
 

@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
+    sync::{atomic::AtomicBool, Arc, Mutex, MutexGuard},
 };
 
 #[derive(Clone)]
@@ -48,6 +48,8 @@ pub struct Nucleo {
     pub navegador: Mutex<Option<Navegador>>,
     /// Impede que dois pedidos simultâneos abram dois navegadores.
     pub abrindo_navegador: Mutex<()>,
+    /// Pedido para interromper a captura de página em andamento.
+    pub parar_captura: Arc<AtomicBool>,
     /// Impede backup, restauração, migração e gravação de evidência ao mesmo tempo.
     pub arquivos_em_uso: Mutex<()>,
 }
@@ -103,6 +105,7 @@ impl Nucleo {
             quadro: Mutex::new(None),
             navegador: Mutex::new(None),
             abrindo_navegador: Mutex::new(()),
+            parar_captura: Arc::default(),
             arquivos_em_uso: Mutex::new(()),
         };
         n.trazer_banco_antigo();

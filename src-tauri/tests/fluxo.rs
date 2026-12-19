@@ -610,6 +610,25 @@ p();addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(p,60)})</script>
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
+    // Interrompida no meio da rolagem e, depois, no meio dos trechos: para logo e não salva nada.
+    for espera in [1_500, 9_000] {
+        let pedido = std::thread::scope(|t| {
+            let h = t.spawn(|| {
+                (erro(&a, "capturar_pagina", json!({"aba": aba, "autorizado": true})), std::time::Instant::now())
+            });
+            std::thread::sleep(std::time::Duration::from_millis(espera));
+            assert!(!h.is_finished(), "a captura terminou antes do pedido");
+            let pedido = std::time::Instant::now();
+            ok(&a, "parar_captura", json!({}));
+            let (codigo, fim) = h.join().unwrap();
+            assert_eq!(codigo, "parada");
+            fim - pedido
+        });
+        assert!(pedido.as_secs() < 3, "demorou {pedido:?} para parar");
+        assert_eq!(ok(&a, "evidencias", json!({}))["total"], 0);
+        let gravados = walkdir::WalkDir::new(a.base.join("disco/LEX_EVIDENCIA/EVIDENCIAS"));
+        assert_eq!(gravados.into_iter().filter(|e| e.as_ref().unwrap().file_type().is_file()).count(), 0);
+    }
     let r = ok(&a, "capturar_pagina", json!({"aba": aba, "autorizado": true}));
     ok(&a, "fechar_navegador", json!({}));
     let d = ok(&a, "evidencia", json!({"id": r["id"]}));
@@ -627,7 +646,10 @@ p();addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(p,60)})</script>
     // Sem barra de rolagem em trecho algum: ela mudaria a largura e desalinharia as emendas.
     assert_eq!(linhas, borda);
     let em = |y: f64| linhas[(y * escala) as usize];
-    assert_eq!((linhas.len() as f64 / escala).round(), 20_000.0);
+    // O feed já cresceu nas capturas interrompidas: vale a altura que ele tinha ao começar esta.
+    let altura = (linhas.len() as f64 / escala).round();
+    assert_eq!(altura, d["metadados"]["captura"]["altura_capturada_css"].as_f64().unwrap().round());
+    assert!((20_000.0..30_000.0).contains(&altura), "{altura}");
     // Todas as publicações presentes, na posição certa, e a barra fixa só no começo.
     for i in 0..49 {
         for y in [70.0, 200.0, 350.0] {

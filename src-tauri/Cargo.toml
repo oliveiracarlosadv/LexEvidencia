@@ -1,6 +1,6 @@
 [package]
 name = "lex-evidencia"
-version = "0.1.4"
+version = "0.1.5"
 description = "Captura, documentação e preservação de evidências digitais"
 authors = ["Carlos A. A. Oliveira"]
 license = "MIT"

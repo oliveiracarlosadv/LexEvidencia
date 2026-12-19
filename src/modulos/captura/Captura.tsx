@@ -1,10 +1,10 @@
-import { ExternalLink, RefreshCw, UserPlus } from 'lucide-react'
+import { ExternalLink, RefreshCw, Square, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Navegar } from '../../App'
 import { Abas, Alerta, AreaTexto, Botao, Cabecalho, Campo, Marcar, Selecao, useAcao, useAmbiente, useDados, useImagem, Vazio } from '../../componentes/base'
 import { FormCliente } from '../../componentes/FormCliente'
 import { formatarProcesso } from '../../servicos/formatos'
-import { api } from '../../servicos/nucleo'
+import { api, mensagemDe, type ErroNucleo } from '../../servicos/nucleo'
 import type { Cliente, Estado } from '../../servicos/tipos'
 
 type Modo = 'pagina' | 'tela' | 'janela' | 'area'
@@ -41,6 +41,8 @@ export function Captura({ navegar, estado, cliente }: { navegar: Navegar; estado
   const capturar = (cmd: string, extra: object) =>
     executar(cmd, async () => {
       const r = await api<{ id: string }>(cmd, { ...f, processo: formatarProcesso(f.processo), ...extra, autorizado })
+        .catch((e) => { if ((e as ErroNucleo).codigo === 'parada') return null; throw e })
+      if (!r) return avisar('Captura interrompida. Nada foi salvo.')
       avisar('Evidência registrada. Originais gravados e conferidos.')
       navegar({ tela: 'evidencia', id: r.id })
     })
@@ -101,6 +103,19 @@ function Pagina({ ocupado, autorizado, capturar, executar }: Comum) {
   const [navegador, setNavegador] = useState('')
   const [aba, setAba] = useState('')
   const [visivel, setVisivel] = useState(false)
+  const { avisar } = useAmbiente()
+  const [parando, setParando] = useState(false)
+  const capturando = ocupado === 'capturar_pagina'
+  useEffect(() => { if (!capturando) setParando(false) }, [capturando])
+  const parar = async () => {
+    setParando(true)
+    try {
+      await api('parar_captura')
+    } catch (e) {
+      setParando(false)
+      avisar(mensagemDe(e), true)
+    }
+  }
 
   // Enquanto o navegador de coleta está aberto, acompanha as abas e os endereços.
   const aberto = nav?.aberto
@@ -144,8 +159,10 @@ function Pagina({ ocupado, autorizado, capturar, executar }: Comum) {
           <p className="suave">A página inteira é rolada para carregar as imagens. Conversas em painel com rolagem própria mostram só o trecho visível. Nesses casos, role e capture cada trecho.</p>
           <div className="acoes">
             <Botao variante="primario" disabled={!autorizado || !aba} ocupado={ocupado === 'capturar_pagina'} onClick={() => capturar('capturar_pagina', { aba, somente_visivel: visivel })}>Capturar página</Botao>
-            <Botao ocupado={ocupado === 'fechar'} onClick={() => executar('fechar', async () => { await api('fechar_navegador'); await recarregar() })}>Fechar navegador de coleta</Botao>
+            {capturando && <Botao variante="perigo" icone={<Square size={16} />} ocupado={parando} onClick={parar}>{parando ? 'Parando' : 'Parar captura'}</Botao>}
+            <Botao disabled={capturando} ocupado={ocupado === 'fechar'} onClick={() => executar('fechar', async () => { await api('fechar_navegador'); await recarregar() })}>Fechar navegador de coleta</Botao>
           </div>
+          {capturando && <p role="status">Capturando. Páginas longas podem levar um ou dois minutos. Não mexa no navegador de coleta. Se parar, nada é salvo.</p>}
           {!autorizado && <p className="suave">Marque a autorização para liberar a captura.</p>}
           {nav.instalados.length > 1 && <p className="suave">Para usar outro navegador, feche este. A lista de navegadores volta a aparecer.</p>}
         </>

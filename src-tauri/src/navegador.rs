@@ -14,6 +14,10 @@ use std::{
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 use tungstenite::{protocol::WebSocketConfig, Message, WebSocket};
@@ -118,6 +122,10 @@ fn iniciar(caminho: &Path, nome: &str, perfil: &Path, url: &str, extras: &[&str]
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-background-networking",
+            // A página continua carregando normalmente quando outra janela cobre o navegador durante a captura.
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--disable-background-timer-throttling",
         ])
         .args(extras)
         .arg(url)
@@ -290,6 +298,12 @@ pub fn estado(n: &Nucleo) -> Res<Value> {
 struct Cdp {
     ws: WebSocket<TcpStream>,
     seq: u64,
+    /// Pedido de interrupção, conferido antes e durante cada comando.
+    parar: Option<Arc<AtomicBool>>,
+}
+
+fn interrompida() -> Erro {
+    Erro::novo("parada", "Captura interrompida. Nada foi salvo.")
 }
 impl Cdp {
     fn conectar(porta: u16, url: &str) -> Res<Self> {
@@ -298,9 +312,18 @@ impl Cdp {
         s.set_write_timeout(Some(Duration::from_secs(15))).map_err(falha)?;
         let cfg = WebSocketConfig::default().max_message_size(None).max_frame_size(None);
         let (ws, _) = tungstenite::client::client_with_config(url, s, Some(cfg)).map_err(falha)?;
-        Ok(Self { ws, seq: 0 })
+        // Leituras curtas, para atender logo a um pedido de interrupção. O limite total fica em `chamar`.
+        ws.get_ref().set_read_timeout(Some(Duration::from_millis(200))).map_err(falha)?;
+        Ok(Self { ws, seq: 0, parar: None })
+    }
+    fn conferir_parada(&self) -> Res<()> {
+        match &self.parar {
+            Some(p) if p.load(Ordering::SeqCst) => Err(interrompida()),
+            _ => Ok(()),
+        }
     }
     fn chamar(&mut self, metodo: &str, params: Value) -> Res<Value> {
+        self.conferir_parada()?;
         self.seq += 1;
         let id = self.seq;
         let m = json!({"id": id, "method": metodo, "params": params}).to_string();
@@ -310,7 +333,16 @@ impl Cdp {
             if inicio.elapsed() > Duration::from_secs(90) {
                 return Err(falha(format!("{metodo} demorou demais")));
             }
-            if let Message::Text(t) = self.ws.read().map_err(falha)? {
+            let recebida = match self.ws.read() {
+                Err(tungstenite::Error::Io(e))
+                    if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) =>
+                {
+                    self.conferir_parada()?;
+                    continue;
+                }
+                r => r.map_err(falha)?,
+            };
+            if let Message::Text(t) = recebida {
                 let mut v: Value = serde_json::from_str(t.as_str())?;
                 if v["id"] == id {
                     if let Some(e) = v.get("error") {
@@ -335,7 +367,7 @@ impl Cdp {
     fn esperar_carregar(&mut self) {
         let inicio = Instant::now();
         let mut anterior = String::new();
-        while inicio.elapsed() < Duration::from_secs(15) {
+        while inicio.elapsed() < Duration::from_secs(15) && self.conferir_parada().is_ok() {
             // Durante a navegação a consulta pode falhar: tenta de novo.
             let atual = self.avaliar(JS_PRONTA).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
             if !atual.is_empty() && atual == anterior {
@@ -375,9 +407,9 @@ const JS_DADOS: &str = r#"(()=>{
 /// Percorre a página para acionar imagens de carregamento tardio e volta à posição anterior.
 /// Guarda amostras do que viu em cada trecho. Se depois elas sumiram, a página descarrega o que sai
 /// da tela, como fazem as redes sociais, e precisa ser capturada trecho a trecho.
-const JS_ROLAR: &str = r#"(async()=>{const e=document.scrollingElement||document.documentElement,y0=e.scrollTop,t0=Date.now(),
+const JS_ROLAR: &str = r#"(async()=>{window.__lexParar=false;const e=document.scrollingElement||document.documentElement,y0=e.scrollTop,t0=Date.now(),
   limite=Math.max(e.scrollHeight,LIMITE),vistos=new Map(),espera=t=>new Promise(r=>setTimeout(r,t));
- for(let y=0;y<Math.min(e.scrollHeight,limite)&&Date.now()-t0<30000;y+=innerHeight*0.8){
+ for(let y=0;y<Math.min(e.scrollHeight,limite)&&Date.now()-t0<30000&&!window.__lexParar;y+=innerHeight*0.8){
   window.scrollTo({top:y,behavior:'instant'});await espera(150);
   for(const fx of [.2,.4,.6,.8])for(const fy of [.2,.4,.6,.8]){
    const x=document.elementFromPoint(innerWidth*fx,innerHeight*fy);
@@ -401,10 +433,10 @@ const JS_TRECHO: &str = r#"(async()=>{const e=document.scrollingElement||documen
     const r=x.getBoundingClientRect();if(r.bottom<=0||r.top>=H||r.width<8||r.height<8)continue;
     if(x.tagName!=='IMG'||!x.complete)return true}return false},
   estavel=async()=>{const t0=Date.now();let a='',iguais=0;await espera(250);
-   while(Date.now()-t0<6000){const b=document.getElementsByTagName('*').length+' '+e.scrollHeight;
+   while(Date.now()-t0<6000&&!window.__lexParar){const b=document.getElementsByTagName('*').length+' '+e.scrollHeight;
     iguais=b===a&&!carregando()?iguais+1:0;a=b;if(iguais>=2)return;await espera(150)}};
  let topo=0;
- for(let i=0;i<4;i++){window.scrollTo({top:Math.max(0,alvo-topo),behavior:'instant'});await estavel();
+ for(let i=0;i<4&&!window.__lexParar;i++){window.scrollTo({top:Math.max(0,alvo-topo),behavior:'instant'});await estavel();
   const c=e.scrollTop>0?cobre(n=>n+.5):0;if(e.scrollTop+c<=alvo+1||c===topo){topo=c;break}topo=c}
  return {y:e.scrollTop,janela:H,altura:e.scrollHeight,base:cobre(n=>H-n-.5)}})()"#;
 
@@ -493,7 +525,7 @@ fn nome_original(i: usize, total: usize) -> String {
     }
 }
 
-fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
+fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool, parar: &Arc<AtomicBool>) -> Res<Pagina> {
     let lista = http(porta, "GET", "/json/list")?;
     let ws = lista
         .as_array()
@@ -502,6 +534,18 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
         .ok_or_else(|| Erro::validacao("A aba escolhida foi fechada. Atualize a lista."))?
         .to_string();
     let mut c = Cdp::conectar(porta, &ws)?;
+    c.parar = Some(parar.clone());
+    let r = coletar_da_aba(&mut c, completa, rolar).and_then(|p| c.conferir_parada().map(|_| p));
+    if r.is_err() {
+        // Deixa a página como estava: a rolagem para e a barra volta.
+        c.parar = None;
+        let _ = c.avaliar("window.__lexParar=true");
+        let _ = c.chamar("Emulation.setScrollbarsHidden", json!({"hidden": false}));
+    }
+    r
+}
+
+fn coletar_da_aba(c: &mut Cdp, completa: bool, rolar: bool) -> Res<Pagina> {
     c.chamar("Page.enable", json!({}))?;
     c.chamar("Page.bringToFront", json!({}))?;
     c.esperar_carregar();
@@ -535,7 +579,7 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
     let mut arquivos = vec![];
     let (mut total, mut capturada, mut trechos) = (alt, 0.0, 0);
     if descarrega {
-        let (imagens, t, f, k) = em_trechos(&mut c, limite)?;
+        let (imagens, t, f, k) = em_trechos(c, limite)?;
         (total, capturada, trechos) = (t, f, k);
         let n = imagens.len();
         for (i, (bytes, dim)) in imagens.into_iter().enumerate() {
@@ -577,7 +621,15 @@ fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
     Ok(Pagina { dados, versao, arquivos, altura_total: total, altura_capturada: capturada, mhtml: tem, trechos })
 }
 
+/// Interrompe a captura de página em andamento. Nada é gravado antes de a coleta terminar.
+pub fn parar(n: &Nucleo) -> Res<Value> {
+    n.exigir()?;
+    n.parar_captura.store(true, Ordering::SeqCst);
+    Ok(Value::Null)
+}
+
 pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
+    n.parar_captura.store(false, Ordering::SeqCst);
     let s = preparar_captura(n, v)?;
     let a = Args(v);
     let (porta, nome) =
@@ -585,7 +637,7 @@ pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
     let completa = !a.logico("somente_visivel");
     let h = consultar_ip_se_permitido(n)?;
     let momento = Utc::now();
-    let p = coletar(porta, &a.texto("aba", "aba")?, completa, !a.logico("sem_rolagem"))?;
+    let p = coletar(porta, &a.texto("aba", "aba")?, completa, !a.logico("sem_rolagem"), &n.parar_captura)?;
     let fim = Utc::now();
     let d = p.dados;
     let mut nao: Vec<(&'static str, String)> = vec![];
@@ -616,6 +668,10 @@ pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
     let url = d["url"].as_str().unwrap_or_default().to_string();
     let titulo = d["titulo"].as_str().filter(|t| !t.trim().is_empty()).map(|t| (t.to_string(), "navegador"));
     let tela = &d["tela"];
+    let ip = aguardar_ip(h);
+    if n.parar_captura.load(Ordering::SeqCst) {
+        return Err(interrompida());
+    }
     let produto = p.versao["product"].as_str().unwrap_or("").to_string();
     registrar(
         n,
@@ -626,7 +682,7 @@ pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
             arquivos: p.arquivos,
             url: Some((url, "navegador")),
             titulo,
-            ip: aguardar_ip(h),
+            ip,
             resolucao: Some(format!("{}×{} (escala {})", tela["largura"], tela["altura"], d["escala"])),
             navegador: Some(json!({"nome": nome, "versao": produto.split('/').nth(1), "produto": produto,
             "user_agent": d["user_agent"], "idioma": d["idioma"], "perfil": "perfil exclusivo do navegador de coleta"})),
