@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sistema: [macos-latest, windows-latest, ubuntu-22.04]
+        sistema: [macos-latest, windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.sistema }}
     steps:
       - uses: actions/checkout@v4

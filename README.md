@@ -36,7 +36,7 @@ Os arquivos ficam na pasta que você escolhe. O aplicativo não usa servidor pr�
 
 ## Instalar
 
-Requisitos: macOS 11 ou mais recente, Windows 10 ou 11, ou Linux com WebKitGTK 4.1. A captura de página completa precisa do Chrome, Edge, Brave ou Chromium instalado.
+Requisitos: macOS 11 ou mais recente, Windows 10 ou 11, ou Linux com WebKitGTK 4.1 e PipeWire recente, como o Ubuntu 24.04. A captura de página completa precisa do Chrome, Edge, Brave ou Chromium instalado.
 
 Os instaladores ficam em [Releases](https://github.com/oliveiracarlosadv/LexEvidencia/releases), quando publicados. Enquanto não houver uma versão para o seu sistema, compile a partir do código.
 
@@ -44,7 +44,7 @@ Os instaladores não têm assinatura digital paga. No macOS, se o sistema bloque
 
 ## Executar a partir do código
 
-Instale o [Node.js](https://nodejs.org) 20.19 ou mais recente, o [Rust](https://rustup.rs) 1.89 ou mais recente e os [pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/).
+Instale o [Node.js](https://nodejs.org) 20.19 ou mais recente, o [Rust](https://rustup.rs) 1.89 ou mais recente e os [pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/). No Linux, instale também os pacotes listados em [verificar.yml](.github/workflows/verificar.yml).
 
 ```bash
 git clone https://github.com/oliveiracarlosadv/LexEvidencia.git

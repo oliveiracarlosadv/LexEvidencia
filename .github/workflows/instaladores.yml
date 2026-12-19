@@ -14,7 +14,7 @@ jobs:
         include:
           - { sistema: macos-latest, alvo: universal-apple-darwin }
           - { sistema: windows-latest, alvo: x86_64-pc-windows-msvc }
-          - { sistema: ubuntu-22.04, alvo: x86_64-unknown-linux-gnu }
+          - { sistema: ubuntu-24.04, alvo: x86_64-unknown-linux-gnu }
     runs-on: ${{ matrix.sistema }}
     steps:
       - uses: actions/checkout@v4
