@@ -1,0 +1,392 @@
+//! Testes de integração do núcleo, em pastas temporárias e com dados de teste.
+use chrono::Utc;
+use lex_evidencia::{
+    api::{binario, executar},
+    backup,
+    evidencias::{codificar_png, registrar, ArquivoCapturado, Captura},
+    navegador,
+    nucleo::Nucleo,
+};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+const SENHA: &str = "senha de teste 1";
+
+struct Amb {
+    _d: tempfile::TempDir,
+    base: PathBuf,
+    n: Nucleo,
+}
+
+fn usuario(email: &str) -> Value {
+    json!({"nome": "Pessoa de Teste", "cpf": "529.982.247-25", "profissao": "Advocacia", "registro": "12345", "orgao": "OAB",
+        "uf": "PA", "email": email, "telefone": "(91) 99999-0000", "senha": SENHA})
+}
+
+fn vazio() -> Amb {
+    let d = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(d.path()).unwrap();
+    for p in ["disco", "disco2", "bk"] {
+        fs::create_dir(base.join(p)).unwrap();
+    }
+    let n = Nucleo::abrir(&base.join("app")).unwrap();
+    Amb { _d: d, base, n }
+}
+fn novo() -> Amb {
+    let a = vazio();
+    ok(&a, "definir_pasta_inicial", json!({"caminho": a.base.join("disco")}));
+    ok(&a, "registrar", usuario("admin@teste.invalid"));
+    ok(&a, "salvar_configuracao", json!({"chave": "consultar_ip", "valor": "nao"}));
+    a
+}
+fn ok(a: &Amb, c: &str, v: Value) -> Value {
+    executar(&a.n, c, &v).unwrap_or_else(|e| panic!("{c}: {e:?}"))
+}
+fn erro(a: &Amb, c: &str, v: Value) -> &'static str {
+    match executar(&a.n, c, &v) {
+        Ok(r) => panic!("{c} deveria falhar: {r}"),
+        Err(e) => e.codigo,
+    }
+}
+fn capturar(a: &Amb, altura: u32) -> String {
+    let img = image::RgbaImage::from_fn(300, altura, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, 90, 255]));
+    let s = a.n.exigir().unwrap();
+    let r = registrar(&a.n, &s, Captura {
+        tipo: "pagina", momento: Utc::now(),
+        arquivos: vec![ArquivoCapturado { nome: "original.png".into(), formato: "png", bytes: codificar_png(&img).unwrap(), dimensao: Some((300, altura)) }],
+        url: Some(("http://localhost/caminho?a=1&b=\"#x\"".into(), "navegador")), titulo: Some(("Título #strong[x] $y$".into(), "navegador")),
+        ip: json!({"situacao": "indisponivel", "motivo": "Sem conexão (teste)."}), navegador: None, detalhes: json!({}), resolucao: None, nao_coletados: vec![],
+    }, &json!({"cliente": "Cliente A", "processo": "0000001-00.2026.8.14.0301", "descricao": "Descrição", "observacoes": ""})).unwrap();
+    r["id"].as_str().unwrap().to_string()
+}
+fn original(a: &Amb, id: &str) -> (String, PathBuf) {
+    let d = ok(a, "evidencia", json!({"id": id}));
+    let x = &d["arquivos"][0];
+    let aid = x["id"].as_str().unwrap().to_string();
+    let p = lex_evidencia::evidencias::arquivo(&a.n, &aid).unwrap().caminho;
+    (aid, p)
+}
+fn liberar(p: &Path) {
+    let mut m = fs::metadata(p).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    m.set_readonly(false);
+    fs::set_permissions(p, m).unwrap();
+}
+
+#[test]
+fn cadastro_e_autenticacao() {
+    let a = vazio();
+    assert_eq!(erro(&a, "registrar", usuario("x@teste.invalid")), "sem_pasta");
+    ok(&a, "definir_pasta_inicial", json!({"caminho": a.base.join("disco")}));
+    for p in ["EVIDENCIAS", "RELATORIOS", "IMAGENS", "DOCUMENTOS", "BACKUPS", "PERFIL", "CONFIGURACOES"] {
+        assert!(a.base.join("disco/LEX_EVIDENCIA").join(p).is_dir());
+    }
+    let mut ruim = usuario("x@teste.invalid");
+    ruim["cpf"] = "123.456.789-00".into();
+    assert_eq!(erro(&a, "registrar", ruim), "validacao");
+    let cod = ok(&a, "registrar", usuario("Admin@Teste.invalid"))["codigo_recuperacao"].as_str().unwrap().to_string();
+    assert_eq!(ok(&a, "perfil", json!({}))["cpf"], "52998224725");
+    ok(&a, "sair", json!({}));
+    for c in [
+        "perfil",
+        "painel",
+        "evidencias",
+        "armazenamento",
+        "registrar",
+        "executar_backup",
+        "inspecionar_backup",
+        "restaurar_backup",
+        "relatorios",
+        "fontes",
+        "capturar_tela",
+        "navegador",
+    ] {
+        assert_eq!(erro(&a, c, json!({"autorizado": true})), "sessao", "{c}");
+    }
+    assert_eq!(erro(&a, "definir_pasta_inicial", json!({"caminho": a.base.join("disco2")})), "permissao");
+    // Nem a senha, nem o código, nem o CPF completo aparecem no banco.
+    a.n.bd().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+    let bruto = String::from_utf8_lossy(&fs::read(a.n.caminho_banco()).unwrap()).into_owned();
+    for s in [SENHA, "52998224725", &cod, "99999-0000"] {
+        assert!(!bruto.contains(s));
+    }
+    // Recuperação troca a senha, preserva o CPF e invalida o código usado.
+    ok(
+        &a,
+        "recuperar_senha",
+        json!({"email": "admin@teste.invalid", "codigo": cod.to_lowercase(), "nova": "outra senha 22"}),
+    );
+    assert_eq!(
+        erro(&a, "recuperar_senha", json!({"email": "admin@teste.invalid", "codigo": cod, "nova": "outra senha 33"})),
+        "credenciais"
+    );
+    assert_eq!(erro(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA})), "credenciais");
+    assert_eq!(
+        ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": "outra senha 22"}))["cpf"],
+        "52998224725"
+    );
+    ok(&a, "sair", json!({}));
+    for _ in 0..5 {
+        assert_eq!(erro(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": "errada"})), "credenciais");
+    }
+    assert_eq!(erro(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": "outra senha 22"})), "bloqueado");
+}
+
+#[test]
+fn controle_de_acesso() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    ok(&a, "registrar", usuario("prof@teste.invalid"));
+    ok(&a, "sair", json!({}));
+    let p = ok(&a, "entrar", json!({"email": "prof@teste.invalid", "senha": SENHA}));
+    assert_eq!((p["papel"].as_str(), p["senha_provisoria"].as_bool()), (Some("profissional"), Some(true)));
+    assert_eq!(ok(&a, "evidencias", json!({}))["total"], 0);
+    for (c, v) in [
+        ("evidencia", json!({"id": id})),
+        ("verificar", json!({"id": id})),
+        ("excluir", json!({"id": id, "acao": "lixeira"})),
+        ("gerar_relatorio", json!({"ids": [id]})),
+        ("usuarios", json!({})),
+        ("salvar_escritorio", json!({"nome": "X"})),
+        ("alterar_pasta", json!({"caminho": a.base.join("disco2"), "modo": "manter"})),
+        ("executar_backup", json!({})),
+        ("registrar", usuario("z@teste.invalid")),
+        ("salvar_configuracao", json!({"chave": "bloqueio_minutos", "valor": "0"})),
+    ] {
+        assert_eq!(erro(&a, c, v), "permissao", "{c}");
+    }
+}
+
+#[test]
+fn integridade_e_originais() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    let (aid, p) = original(&a, &id);
+    assert!(p.to_string_lossy().contains(&id));
+    let antes = fs::read(&p).unwrap();
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+
+    // Complementos não tocam nos originais e deixam histórico.
+    let d = ok(
+        &a,
+        "complementar",
+        json!({"id": id, "cliente": "Cliente B", "descricao": "Nova", "processo": "", "observacoes": "obs"}),
+    );
+    assert_eq!(d["cliente"], "Cliente B");
+    assert_eq!(d["alteracoes"].as_array().unwrap().len(), 4);
+    let png = binario(&a.n, "arquivo", &aid).unwrap();
+    use base64::Engine;
+    let anot = ok(
+        &a,
+        "salvar_anotada",
+        json!({"arquivo": aid, "png": base64::engine::general_purpose::STANDARD.encode(&png)}),
+    );
+    assert!(anot["caminho"].as_str().unwrap().contains("IMAGENS"));
+    assert_eq!(fs::read(&p).unwrap(), antes);
+    assert!(a.n.bd().execute("UPDATE arquivos SET sha256='x'", []).is_err());
+    assert!(a.n.bd().execute("UPDATE evidencias SET url='x'", []).is_err());
+    assert!(a.n.bd().execute("DELETE FROM atividades", []).is_err());
+    assert!(ok(&a, "conferir_atividades", json!({}))["falha"].is_null());
+
+    // Um único byte alterado é detectado e aparece no relatório.
+    liberar(&p);
+    let mut b = antes.clone();
+    *b.last_mut().unwrap() ^= 1;
+    fs::write(&p, b).unwrap();
+    let v = ok(&a, "verificar", json!({"id": id}));
+    assert_eq!((v["integra"].as_bool(), v["itens"][0]["situacao"].as_str()), (Some(false), Some("alterado")));
+    assert_ne!(erro(&a, "exportar_pacote", json!({"id": id, "destino": a.base.join("x.zip")})), "");
+    assert!(!a.base.join("x.zip").exists());
+    fs::remove_file(&p).unwrap();
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["itens"][0]["situacao"], "ausente");
+}
+
+#[test]
+fn relatorios_e_exportacao() {
+    let a = novo();
+    ok(
+        &a,
+        "salvar_escritorio",
+        json!({"nome": "Escritório de Teste", "cnpj": "11.222.333/0001-81", "cor_primaria": "#123456"}),
+    );
+    let logo = a.base.join("logo.svg");
+    fs::write(&logo, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#123456"/></svg>"##).unwrap();
+    ok(&a, "definir_logo", json!({"caminho": logo}));
+    let (x, y) = (capturar(&a, 200), capturar(&a, 1500));
+    let r = ok(&a, "gerar_relatorio", json!({"ids": [x, y]}));
+    assert_eq!(r["arquivos"].as_array().unwrap().len(), 2);
+    let p = r["arquivos"][1]["caminho"].as_str().unwrap();
+    let b = fs::read(p).unwrap();
+    assert!(b.starts_with(b"%PDF") && b.len() > 10_000);
+    let c = ok(&a, "gerar_relatorio", json!({"ids": [x, y], "consolidado": true, "pasta": a.base.join("bk")}));
+    assert_eq!(c["arquivos"].as_array().unwrap().len(), 1);
+    assert_eq!(fs::read_dir(a.base.join("bk")).unwrap().count(), 1);
+    if let Ok(d) = std::env::var("LEX_SALVAR_PDF") {
+        fs::copy(c["arquivos"][0]["caminho"].as_str().unwrap(), d).unwrap();
+    }
+    assert_eq!(ok(&a, "verificar", json!({"id": x}))["integra"], true);
+    ok(&a, "exportar_pacote", json!({"id": x, "destino": a.base.join("p.zip")}));
+    let z = zip::ZipArchive::new(fs::File::open(a.base.join("p.zip")).unwrap()).unwrap();
+    assert!(z.file_names().any(|f| f == "SHA256SUMS.txt"));
+    assert_eq!(
+        ok(&a, "exportar_csv", json!({"destino": a.base.join("l.csv"), "filtros": {"cliente": "Cliente A"}}))
+            ["quantidade"],
+        2
+    );
+}
+
+#[test]
+fn filtros_e_exclusao() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    let q = |v: Value| ok(&a, "evidencias", v)["total"].as_i64().unwrap();
+    assert_eq!(q(json!({"texto": "cliente a"})), 1);
+    assert_eq!(q(json!({"texto": "100%"})), 0);
+    assert_eq!(q(json!({"dominio": "localhost"})), 1);
+    assert_eq!(q(json!({"ate": "2000-01-01"})), 0);
+    assert_eq!(ok(&a, "painel", json!({}))["evidencias"], 1);
+    let (_, p) = original(&a, &id);
+    assert_eq!(erro(&a, "excluir", json!({"id": id, "acao": "definitiva", "confirmacao": id})), "validacao");
+    ok(&a, "excluir", json!({"id": id, "acao": "lixeira"}));
+    assert_eq!((q(json!({})), q(json!({"excluidas": true}))), (0, 1));
+    assert!(p.exists());
+    assert_eq!(erro(&a, "excluir", json!({"id": id, "acao": "definitiva", "confirmacao": "sim"})), "validacao");
+    ok(&a, "excluir", json!({"id": id, "acao": "definitiva", "confirmacao": id}));
+    assert!(!p.exists());
+    assert!(ok(&a, "conferir_atividades", json!({}))["falha"].is_null());
+}
+
+#[test]
+fn backup_e_restauracao() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    ok(&a, "definir_pasta_backup", json!({"caminho": a.base.join("bk")}));
+    assert!(backup::vencido(&a.n, Utc::now()).unwrap());
+    let b = ok(&a, "executar_backup", json!({}));
+    assert_eq!(b["resultado"], "concluido", "{b}");
+    assert!(!backup::vencido(&a.n, Utc::now()).unwrap());
+    assert!(backup::vencido(&a.n, Utc::now() + chrono::Duration::days(8)).unwrap());
+    let zip = PathBuf::from(b["destino"].as_str().unwrap());
+
+    // Instalação nova, em outro disco.
+    let z = vazio();
+    ok(&z, "definir_pasta_inicial", json!({"caminho": z.base.join("disco")}));
+    let i = ok(&z, "inspecionar_backup", json!({"caminho": zip}));
+    assert_eq!((i["dados"]["evidencias"].as_i64(), i["conflitos"].as_i64()), (Some(1), Some(0)), "{i}");
+    assert_eq!(erro(&z, "restaurar_backup", json!({"caminho": zip})), "validacao");
+    ok(&z, "restaurar_backup", json!({"caminho": zip, "confirmado": true}));
+    ok(&z, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    assert_eq!(ok(&z, "verificar", json!({"id": id}))["integra"], true);
+    assert!(ok(&z, "conferir_atividades", json!({}))["falha"].is_null());
+
+    // Conflito: o arquivo existente só é trocado com autorização e fica preservado ao lado.
+    let (_, p) = original(&a, &id);
+    liberar(&p);
+    fs::write(&p, b"alterado").unwrap();
+    let outra = capturar(&a, 100);
+    assert_eq!(ok(&a, "inspecionar_backup", json!({"caminho": zip}))["conflitos"], 1);
+    ok(&a, "restaurar_backup", json!({"caminho": zip, "confirmado": true}));
+    assert_eq!(fs::read(&p).unwrap(), b"alterado");
+    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    assert_eq!(erro(&a, "evidencia", json!({"id": outra})), "nao_encontrado");
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], false);
+    ok(&a, "restaurar_backup", json!({"caminho": zip, "confirmado": true, "substituir_conflitos": true}));
+    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+    let guardado = fs::read_dir(p.parent().unwrap())
+        .unwrap()
+        .any(|e| e.unwrap().file_name().to_string_lossy().contains("antes-da-restauracao"));
+    assert!(guardado);
+
+    // Backup adulterado é recusado.
+    let mut bytes = fs::read(&zip).unwrap();
+    let meio = bytes.len() / 3;
+    bytes[meio] ^= 0xff;
+    let ruim = a.base.join("ruim.zip");
+    fs::write(&ruim, bytes).unwrap();
+    assert!(executar(&a.n, "inspecionar_backup", &json!({"caminho": ruim})).is_err());
+}
+
+#[test]
+fn migracao_de_pasta() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    let (_, p) = original(&a, &id);
+    assert_eq!(erro(&a, "alterar_pasta", json!({"caminho": a.base.join("disco"), "modo": "copiar"})), "validacao");
+    // Um arquivo diferente no destino impede a cópia e nada muda.
+    let rel = p.strip_prefix(a.base.join("disco")).unwrap().to_path_buf();
+    let rival = a.base.join("disco2").join(&rel);
+    fs::create_dir_all(rival.parent().unwrap()).unwrap();
+    fs::write(&rival, b"outro").unwrap();
+    assert_eq!(erro(&a, "alterar_pasta", json!({"caminho": a.base.join("disco2"), "modo": "copiar"})), "conflito");
+    assert_eq!(fs::read(&rival).unwrap(), b"outro");
+    fs::remove_file(&rival).unwrap();
+    ok(&a, "alterar_pasta", json!({"caminho": a.base.join("disco2"), "modo": "copiar"}));
+    assert!(p.exists() && rival.exists());
+    assert_eq!(original(&a, &id).1, rival);
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+
+    // Manter: registros antigos ficam onde estão; novos vão para a nova pasta.
+    let c = a.base.join("disco3");
+    fs::create_dir(&c).unwrap();
+    ok(&a, "alterar_pasta", json!({"caminho": c, "modo": "manter"}));
+    let nova = capturar(&a, 200);
+    assert!(original(&a, &nova).1.starts_with(&c));
+    assert!(original(&a, &id).1.starts_with(a.base.join("disco2")));
+    let b = ok(&a, "executar_backup", json!({}));
+    assert_eq!(b["resultado"], "concluido", "{b}");
+    // Disco desconectado: o backup avisa que ficou parcial e a captura é recusada.
+    fs::rename(a.base.join("disco2"), a.base.join("fora")).unwrap();
+    assert_eq!(ok(&a, "executar_backup", json!({}))["resultado"], "parcial");
+    assert!(!ok(&a, "armazenamento", json!({}))["alertas"].as_array().unwrap().is_empty());
+    fs::rename(&c, a.base.join("fora3")).unwrap();
+    assert_eq!(erro(&a, "capturar_pagina", json!({"autorizado": true})), "pasta_indisponivel");
+}
+
+/// Captura real de uma página longa com um navegador Chromium instalado, sem janela.
+#[test]
+fn captura_de_pagina_completa() {
+    let srv = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let porta = srv.server_addr().to_ip().unwrap().port();
+    std::thread::spawn(move || {
+        for r in srv.incoming_requests() {
+            let h = "<!doctype html><meta charset=utf-8><title>Página de teste</title><body style='margin:0'><div style='height:15000px;background:linear-gradient(red,blue)'>início</div><p>fim</p>";
+            let _ = r.respond(
+                tiny_http::Response::from_string(h)
+                    .with_header(tiny_http::Header::from_bytes("Content-Type", "text/html").unwrap()),
+            );
+        }
+    });
+    let a = novo();
+    let url = format!("http://127.0.0.1:{porta}/pagina?x=1");
+    if !navegador::abrir_para_teste(&a.n, &url).unwrap() {
+        eprintln!("nenhum navegador Chromium instalado: teste ignorado");
+        return;
+    }
+    let mut aba = Value::Null;
+    for _ in 0..50 {
+        let e = ok(&a, "navegador", json!({}));
+        if let Some(t) = e["abas"].as_array().unwrap().iter().find(|t| t["titulo"] == "Página de teste") {
+            aba = t["id"].clone();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    assert!(aba.is_string(), "aba não abriu");
+    assert_eq!(erro(&a, "capturar_pagina", json!({"aba": aba})), "autorizacao");
+    let r = ok(&a, "capturar_pagina", json!({"aba": aba, "autorizado": true}));
+    let d = ok(&a, "evidencia", json!({"id": r["id"]}));
+    let m = &d["metadados"];
+    assert_eq!(m["origem"]["url"]["valor"], url.as_str());
+    assert_eq!(m["origem"]["titulo"]["valor"], "Página de teste");
+    assert_eq!(m["captura"]["pagina"]["status_http"], 200);
+    assert!(m["navegador"]["versao"].is_string());
+    let alturas: i64 = d["arquivos"].as_array().unwrap().iter().filter_map(|x| x["altura"].as_i64()).sum();
+    assert!(alturas >= 15_000, "{alturas}");
+    assert!(d["arquivos"].as_array().unwrap().iter().any(|x| x["formato"] == "mhtml"));
+    assert_eq!(ok(&a, "verificar", json!({"id": r["id"]}))["integra"], true);
+    ok(&a, "fechar_navegador", json!({}));
+}

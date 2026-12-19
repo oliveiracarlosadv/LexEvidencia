@@ -1,0 +1,462 @@
+//! Navegador de coleta: um Chromium já instalado, aberto em perfil próprio e controlado localmente
+//! pelo Chrome DevTools Protocol. Permite capturar a página inteira com URL, título e dados técnicos reais.
+use crate::{
+    captura::{aguardar_ip, consultar_ip_se_permitido},
+    erro::{Erro, Res},
+    evidencias::{preparar_captura, registrar, ArquivoCapturado, Captura},
+    nucleo::{Args, Nucleo},
+    util::travar,
+};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use chrono::Utc;
+use serde_json::{json, Value};
+use std::{
+    net::TcpStream,
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+use tungstenite::{protocol::WebSocketConfig, Message, WebSocket};
+
+pub struct Navegador {
+    processo: Child,
+    porta: u16,
+    nome: String,
+}
+impl Drop for Navegador {
+    fn drop(&mut self) {
+        let _ = self.processo.kill();
+        let _ = self.processo.wait();
+    }
+}
+
+fn falha(m: impl std::fmt::Display) -> Erro {
+    Erro::novo("navegador", format!("Falha na comunicação com o navegador de coleta: {m}"))
+}
+
+/// Altura máxima, em pixels reais, de cada imagem. Acima disso o Chromium repete ou corta conteúdo.
+const ALTURA_PARTE: f64 = 12_000.0;
+const MAX_PARTES: usize = 40;
+
+pub fn instalados() -> Vec<(String, PathBuf)> {
+    let mut l: Vec<(&str, PathBuf)> = vec![];
+    #[cfg(target_os = "macos")]
+    {
+        let casa = std::env::var("HOME").unwrap_or_default();
+        for base in ["/Applications".to_string(), format!("{casa}/Applications")] {
+            for (n, p) in [
+                ("Google Chrome", "Google Chrome.app/Contents/MacOS/Google Chrome"),
+                ("Microsoft Edge", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+                ("Brave", "Brave Browser.app/Contents/MacOS/Brave Browser"),
+                ("Chromium", "Chromium.app/Contents/MacOS/Chromium"),
+                ("Vivaldi", "Vivaldi.app/Contents/MacOS/Vivaldi"),
+            ] {
+                l.push((n, Path::new(&base).join(p)));
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    for v in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+        if let Ok(base) = std::env::var(v) {
+            for (n, p) in [
+                ("Google Chrome", r"Google\Chrome\Application\chrome.exe"),
+                ("Microsoft Edge", r"Microsoft\Edge\Application\msedge.exe"),
+                ("Brave", r"BraveSoftware\Brave-Browser\Application\brave.exe"),
+                ("Chromium", r"Chromium\Application\chrome.exe"),
+            ] {
+                l.push((n, Path::new(&base).join(p)));
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    for d in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        for (n, p) in [
+            ("Google Chrome", "google-chrome"),
+            ("Google Chrome", "google-chrome-stable"),
+            ("Chromium", "chromium"),
+            ("Chromium", "chromium-browser"),
+            ("Microsoft Edge", "microsoft-edge"),
+            ("Brave", "brave-browser"),
+        ] {
+            l.push((n, d.join(p)));
+        }
+    }
+    let mut vistos = std::collections::HashSet::new();
+    l.into_iter()
+        .filter(|(n, p)| p.is_file() && vistos.insert(n.to_string()))
+        .map(|(n, p)| (n.to_string(), p))
+        .collect()
+}
+
+fn url_web(u: &str) -> Res<String> {
+    let t = if u.contains("://") { u.to_string() } else { format!("https://{u}") };
+    let x = url::Url::parse(&t).map_err(|_| Erro::validacao("Endereço inválido."))?;
+    if !matches!(x.scheme(), "http" | "https") || x.host_str().is_none() {
+        return Err(Erro::validacao("Use um endereço que comece com http:// ou https://."));
+    }
+    Ok(x.into())
+}
+
+fn iniciar(caminho: &Path, nome: &str, perfil: &Path, url: &str, extras: &[&str]) -> Res<Navegador> {
+    std::fs::create_dir_all(perfil)?;
+    crate::util::privado(perfil);
+    let marca = perfil.join("DevToolsActivePort");
+    let _ = std::fs::remove_file(&marca);
+    let mut processo = Command::new(caminho)
+        .arg(format!("--user-data-dir={}", perfil.display()))
+        // Porta aleatória, aberta somente em 127.0.0.1.
+        .args([
+            "--remote-debugging-port=0",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-background-networking",
+        ])
+        .args(extras)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| Erro::novo("navegador", format!("Não foi possível abrir o {nome}: {e}")))?;
+    let inicio = Instant::now();
+    while inicio.elapsed() < Duration::from_secs(25) {
+        if let Some(porta) =
+            std::fs::read_to_string(&marca).ok().and_then(|t| t.lines().next().and_then(|l| l.parse().ok()))
+        {
+            return Ok(Navegador { processo, porta, nome: nome.into() });
+        }
+        if processo.try_wait()?.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    let _ = processo.kill();
+    let _ = processo.wait();
+    Err(Erro::novo(
+        "navegador",
+        format!("O {nome} não respondeu. Feche outras janelas do navegador de coleta e tente de novo."),
+    ))
+}
+
+fn http(porta: u16, metodo: &str, rota: &str) -> Res<Value> {
+    let ag: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(5))).build().into();
+    let u = format!("http://127.0.0.1:{porta}{rota}");
+    let r = if metodo == "PUT" { ag.put(&u).send_empty() } else { ag.get(&u).call() };
+    let t = r.map_err(falha)?.body_mut().read_to_string().map_err(falha)?;
+    Ok(serde_json::from_str(&t)?)
+}
+
+fn porta_ativa(n: &Nucleo) -> Option<(u16, String)> {
+    let mut g = travar(&n.navegador);
+    let vivo = match g.as_mut() {
+        Some(b) => matches!(b.processo.try_wait(), Ok(None)),
+        None => false,
+    };
+    if !vivo {
+        *g = None;
+    }
+    g.as_ref().map(|b| (b.porta, b.nome.clone()))
+}
+
+/// Apaga o cache de sessões anteriores, para a página ser carregada do servidor e não de uma cópia antiga.
+/// Cookies e acessos salvos ficam em outras pastas e são mantidos.
+fn limpar_cache(perfil: &Path) {
+    for p in ["Default/Cache", "Default/Code Cache", "Default/Service Worker/CacheStorage"] {
+        let _ = std::fs::remove_dir_all(perfil.join(p));
+    }
+}
+
+/// Abre o navegador de coleta ou uma nova aba nele.
+pub fn abrir(n: &Nucleo, v: &Value) -> Res<Value> {
+    n.exigir()?;
+    let a = Args(v);
+    let url = url_web(&a.texto("url", "endereço")?)?;
+    if let Some((porta, _)) = porta_ativa(n) {
+        // A URL vai inteira na consulta, codificada para preservar "&" e "#".
+        let q: String = url::form_urlencoded::byte_serialize(url.as_bytes()).collect();
+        http(porta, "PUT", &format!("/json/new?{}", q.replace('+', "%20")))?;
+        return estado(n);
+    }
+    let l = instalados();
+    let escolha = a.opt("navegador");
+    let (nome, caminho) = l
+        .iter()
+        .find(|(x, _)| escolha.as_deref().is_none_or(|e| e == x))
+        .ok_or_else(|| Erro::novo("sem_navegador", "Nenhum navegador compatível foi encontrado. Instale o Chrome, Edge, Brave ou Chromium para capturar páginas completas."))?;
+    let perfil = n.dados.join("navegador-coleta").join(nome.replace(' ', "-").to_lowercase());
+    limpar_cache(&perfil);
+    let b = iniciar(caminho, nome, &perfil, &url, &[])?;
+    *travar(&n.navegador) = Some(b);
+    estado(n)
+}
+
+pub fn fechar(n: &Nucleo) -> Res<Value> {
+    if let Some((porta, _)) = porta_ativa(n) {
+        // Pede o encerramento normal, para o navegador salvar cookies e sessões.
+        if let Some(ws) =
+            http(porta, "GET", "/json/version").ok().and_then(|v| v["webSocketDebuggerUrl"].as_str().map(String::from))
+        {
+            if let Ok(mut c) = Cdp::conectar(porta, &ws) {
+                let _ = c.chamar("Browser.close", json!({}));
+            }
+        }
+        if let Some(b) = travar(&n.navegador).as_mut() {
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(4) && matches!(b.processo.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+    *travar(&n.navegador) = None;
+    Ok(Value::Null)
+}
+
+/// Navegadores disponíveis e abas abertas no navegador de coleta.
+pub fn estado(n: &Nucleo) -> Res<Value> {
+    let l: Vec<String> = instalados().into_iter().map(|x| x.0).collect();
+    let Some((porta, nome)) = porta_ativa(n) else {
+        return Ok(json!({"aberto": false, "instalados": l, "abas": []}));
+    };
+    let abas: Vec<Value> = http(porta, "GET", "/json/list")?
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| t["type"] == "page" && t["url"].as_str().is_some_and(|u| u.starts_with("http")))
+        .map(|t| json!({"id": t["id"], "titulo": t["title"], "url": t["url"]}))
+        .collect();
+    Ok(json!({"aberto": true, "nome": nome, "instalados": l, "abas": abas}))
+}
+
+struct Cdp {
+    ws: WebSocket<TcpStream>,
+    seq: u64,
+}
+impl Cdp {
+    fn conectar(porta: u16, url: &str) -> Res<Self> {
+        let s = TcpStream::connect(("127.0.0.1", porta)).map_err(falha)?;
+        s.set_read_timeout(Some(Duration::from_secs(60))).map_err(falha)?;
+        s.set_write_timeout(Some(Duration::from_secs(15))).map_err(falha)?;
+        let cfg = WebSocketConfig::default().max_message_size(None).max_frame_size(None);
+        let (ws, _) = tungstenite::client::client_with_config(url, s, Some(cfg)).map_err(falha)?;
+        Ok(Self { ws, seq: 0 })
+    }
+    fn chamar(&mut self, metodo: &str, params: Value) -> Res<Value> {
+        self.seq += 1;
+        let id = self.seq;
+        let m = json!({"id": id, "method": metodo, "params": params}).to_string();
+        self.ws.send(Message::text(m)).map_err(falha)?;
+        let inicio = Instant::now();
+        loop {
+            if inicio.elapsed() > Duration::from_secs(90) {
+                return Err(falha(format!("{metodo} demorou demais")));
+            }
+            if let Message::Text(t) = self.ws.read().map_err(falha)? {
+                let mut v: Value = serde_json::from_str(t.as_str())?;
+                if v["id"] == id {
+                    if let Some(e) = v.get("error") {
+                        return Err(falha(format!("{metodo}: {}", e["message"].as_str().unwrap_or("erro"))));
+                    }
+                    return Ok(v["result"].take());
+                }
+            }
+        }
+    }
+    fn avaliar(&mut self, js: &str) -> Res<Value> {
+        let mut r =
+            self.chamar("Runtime.evaluate", json!({"expression": js, "returnByValue": true, "awaitPromise": true}))?;
+        if let Some(e) = r.get("exceptionDetails") {
+            return Err(falha(e["text"].as_str().unwrap_or("erro de script")));
+        }
+        Ok(r["result"]["value"].take())
+    }
+}
+
+const JS_DADOS: &str = r#"(()=>{
+ const nav=performance.getEntriesByType('navigation')[0]||{}, d=document, e=d.scrollingElement||d.documentElement;
+ let interna=false;
+ for(const x of d.querySelectorAll('*')){
+  if(x===e||x===d.body||x===d.documentElement)continue;
+  if(x.scrollHeight>x.clientHeight+200&&x.clientHeight>innerHeight*0.5&&x.clientWidth>innerWidth*0.3){
+   const o=getComputedStyle(x).overflowY; if(o==='auto'||o==='scroll'){interna=true;break}}}
+ return {url:location.href,titulo:d.title,user_agent:navigator.userAgent,idioma:navigator.language,
+  fuso:Intl.DateTimeFormat().resolvedOptions().timeZone,tela:{largura:screen.width,altura:screen.height},
+  janela:{largura:innerWidth,altura:innerHeight},escala:devicePixelRatio,codificacao:d.characterSet,
+  status_http:nav.responseStatus||null,protocolo:nav.nextHopProtocol||null,
+  carregada_em:new Date(performance.timeOrigin).toISOString(),estado:d.readyState,rolagem_interna:interna}})()"#;
+
+/// Percorre a página para acionar imagens de carregamento tardio e volta à posição anterior.
+const JS_ROLAR: &str = r#"(async()=>{const e=document.scrollingElement||document.documentElement,y0=e.scrollTop,t0=Date.now();
+ for(let y=0;y<e.scrollHeight&&Date.now()-t0<20000;y+=innerHeight*0.8){window.scrollTo({top:y,behavior:'instant'});await new Promise(r=>setTimeout(r,120))}
+ window.scrollTo({top:y0,behavior:'instant'});await new Promise(r=>setTimeout(r,400));return true})()"#;
+
+struct Pagina {
+    dados: Value,
+    versao: Value,
+    arquivos: Vec<ArquivoCapturado>,
+    altura_total: f64,
+    altura_capturada: f64,
+    mhtml: bool,
+}
+
+fn coletar(porta: u16, aba: &str, completa: bool, rolar: bool) -> Res<Pagina> {
+    let lista = http(porta, "GET", "/json/list")?;
+    let ws = lista
+        .as_array()
+        .and_then(|l| l.iter().find(|t| t["id"] == aba))
+        .and_then(|t| t["webSocketDebuggerUrl"].as_str())
+        .ok_or_else(|| Erro::validacao("A aba escolhida foi fechada. Atualize a lista."))?
+        .to_string();
+    let mut c = Cdp::conectar(porta, &ws)?;
+    c.chamar("Page.enable", json!({}))?;
+    c.chamar("Page.bringToFront", json!({}))?;
+    if completa && rolar {
+        c.avaliar(JS_ROLAR)?;
+    }
+    let dados = c.avaliar(JS_DADOS)?;
+    let versao = c.chamar("Browser.getVersion", json!({}))?;
+    let m = c.chamar("Page.getLayoutMetrics", json!({}))?;
+    let (caixa, vista) = (&m["cssContentSize"], &m["cssVisualViewport"]);
+    let escala = dados["escala"].as_f64().unwrap_or(1.0).max(0.1);
+    let (x, y0, larg, alt) = if completa {
+        (0.0, 0.0, caixa["width"].as_f64().unwrap_or(0.0), caixa["height"].as_f64().unwrap_or(0.0))
+    } else {
+        (
+            vista["pageX"].as_f64().unwrap_or(0.0),
+            vista["pageY"].as_f64().unwrap_or(0.0),
+            vista["clientWidth"].as_f64().unwrap_or(0.0),
+            vista["clientHeight"].as_f64().unwrap_or(0.0),
+        )
+    };
+    if larg < 1.0 || alt < 1.0 {
+        return Err(falha("a página não informou suas dimensões"));
+    }
+    let passo = (ALTURA_PARTE / escala).floor();
+    let partes = ((alt / passo).ceil() as usize).clamp(1, MAX_PARTES);
+    let mut arquivos = vec![];
+    for i in 0..partes {
+        let y = i as f64 * passo;
+        let h = passo.min(alt - y);
+        let r = c.chamar(
+            "Page.captureScreenshot",
+            json!({"format": "png", "captureBeyondViewport": true, "fromSurface": true,
+            "clip": {"x": x, "y": y0 + y, "width": larg, "height": h, "scale": 1}}),
+        )?;
+        let bytes = B64.decode(r["data"].as_str().unwrap_or("")).map_err(falha)?;
+        let dim =
+            image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png).into_dimensions()?;
+        arquivos.push(ArquivoCapturado {
+            nome: if partes > 1 { format!("original-parte-{:02}.png", i + 1) } else { "original.png".into() },
+            formato: "png",
+            bytes,
+            dimensao: Some(dim),
+        });
+    }
+    let mhtml = c
+        .chamar("Page.captureSnapshot", json!({"format": "mhtml"}))
+        .ok()
+        .and_then(|r| r["data"].as_str().map(|s| s.as_bytes().to_vec()));
+    let tem = mhtml.is_some();
+    if let Some(bytes) = mhtml {
+        arquivos.push(ArquivoCapturado { nome: "pagina.mhtml".into(), formato: "mhtml", bytes, dimensao: None });
+    }
+    Ok(Pagina {
+        dados,
+        versao,
+        arquivos,
+        altura_total: alt,
+        altura_capturada: alt.min(partes as f64 * passo),
+        mhtml: tem,
+    })
+}
+
+pub fn capturar(n: &Nucleo, v: &Value) -> Res<Value> {
+    let s = preparar_captura(n, v)?;
+    let a = Args(v);
+    let (porta, nome) =
+        porta_ativa(n).ok_or_else(|| Erro::validacao("Abra a página no navegador de coleta antes de capturar."))?;
+    let completa = !a.logico("somente_visivel");
+    let h = consultar_ip_se_permitido(n)?;
+    let momento = Utc::now();
+    let p = coletar(porta, &a.texto("aba", "aba")?, completa, !a.logico("sem_rolagem"))?;
+    let fim = Utc::now();
+    let d = p.dados;
+    let mut nao: Vec<(&'static str, String)> = vec![];
+    if d["status_http"].is_null() {
+        nao.push(("Código de resposta HTTP", "O navegador não informou o código de resposta da página.".into()));
+    }
+    if !p.mhtml {
+        nao.push(("Cópia do código da página (MHTML)", "O navegador não conseguiu gerar a cópia.".into()));
+    }
+    if p.altura_capturada < p.altura_total {
+        nao.push((
+            "Trecho final da página",
+            format!(
+                "A página tem {:.0} px de altura e foram capturados {:.0} px, o limite do aplicativo.",
+                p.altura_total, p.altura_capturada
+            ),
+        ));
+    }
+    if d["rolagem_interna"] == true {
+        nao.push((
+            "Conteúdo de painéis com rolagem própria",
+            "A página tem painel interno com rolagem. Só o trecho visível do painel aparece na imagem.".into(),
+        ));
+    }
+    if d["estado"] != "complete" {
+        nao.push(("Carregamento completo", "A página ainda estava carregando no momento da captura.".into()));
+    }
+    let url = d["url"].as_str().unwrap_or_default().to_string();
+    let titulo = d["titulo"].as_str().filter(|t| !t.trim().is_empty()).map(|t| (t.to_string(), "navegador"));
+    let tela = &d["tela"];
+    let produto = p.versao["product"].as_str().unwrap_or("").to_string();
+    registrar(
+        n,
+        &s,
+        Captura {
+            tipo: if completa { "pagina" } else { "pagina_visivel" },
+            momento,
+            arquivos: p.arquivos,
+            url: Some((url, "navegador")),
+            titulo,
+            ip: aguardar_ip(h),
+            resolucao: Some(format!("{}×{} (escala {})", tela["largura"], tela["altura"], d["escala"])),
+            navegador: Some(json!({"nome": nome, "versao": produto.split('/').nth(1), "produto": produto,
+            "user_agent": d["user_agent"], "idioma": d["idioma"], "perfil": "perfil exclusivo do navegador de coleta"})),
+            detalhes: json!({"metodo": if completa {"Página inteira, renderizada pelo navegador de coleta (Chrome DevTools Protocol)"} else {"Parte visível da página no navegador de coleta (Chrome DevTools Protocol)"},
+            "inicio": crate::util::iso(momento), "fim": crate::util::iso(fim), "pagina": d,
+            "altura_total_css": p.altura_total, "altura_capturada_css": p.altura_capturada}),
+            nao_coletados: nao,
+        },
+        v,
+    )
+}
+
+/// Uso em testes: navegador sem janela.
+#[doc(hidden)]
+pub fn abrir_para_teste(n: &Nucleo, url: &str) -> Res<bool> {
+    let Some((nome, p)) = instalados().into_iter().next() else { return Ok(false) };
+    let b = iniciar(
+        &p,
+        &nome,
+        &n.dados.join("navegador-teste"),
+        url,
+        &["--headless=new", "--window-size=1200,800", "--no-sandbox"],
+    )?;
+    *travar(&n.navegador) = Some(b);
+    Ok(true)
+}
+
+#[cfg(test)]
+mod testes {
+    #[test]
+    fn limpa_cache_e_preserva_acessos() {
+        let d = tempfile::tempdir().unwrap();
+        let padrao = d.path().join("Default");
+        std::fs::create_dir_all(padrao.join("Cache/Cache_Data")).unwrap();
+        std::fs::write(padrao.join("Cache/Cache_Data/x"), b"antigo").unwrap();
+        std::fs::write(padrao.join("Cookies"), b"acesso").unwrap();
+        super::limpar_cache(d.path());
+        assert!(!padrao.join("Cache").exists() && padrao.join("Cookies").exists());
+    }
+}
