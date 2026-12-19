@@ -44,11 +44,11 @@ O Lex Evidencia registra o conteúdo junto com essas informações. Alguns usos:
 
 ## Objetivo
 
-Dar a advogados, escritórios e outros profissionais uma forma simples de documentar a coleta da prova digital, com meios para que outra pessoa confira o resultado. Os arquivos ficam no seu computador, na pasta que você escolhe. Não há servidor próprio nem conta on-line.
+Dar a advogados, escritórios e outros profissionais uma forma simples de documentar a coleta da prova digital, com meios para que outra pessoa confira o resultado. Tudo fica no seu computador, na pasta que você escolhe, inclusive os cadastros. Não há servidor próprio nem conta on-line.
 
 ## Como funciona
 
-1. **Identifique o caso.** Informe cliente, processo e motivo. A pasta da evidência recebe o número do processo e o motivo.
+1. **Identifique o caso.** Informe cliente, processo e motivo. A evidência é guardada na pasta do processo, separada por data e motivo.
 2. **Capture.** Registre uma página inteira da internet, a tela, uma janela ou uma área.
 3. **Emita o relatório.** O PDF abre com o seu papel timbrado e o print. Depois traz os dados técnicos, os hashes e a cadeia de custódia.
 
@@ -62,7 +62,7 @@ Documento A4 em PDF/A-2b, com texto justificado, corpo 12 e margens de 3 cm à e
 
 O papel timbrado usa o que você cadastrar: nome, logotipo, CNPJ ou CPF, OAB, endereço e contatos. O relatório também explica como a parte contrária, o perito ou o juízo pode conferir os hashes sem usar o aplicativo.
 
-As imagens desta página usam dados de demonstração. Elas mostram a versão 0.1.1, em preparação. O papel timbrado com OAB e CPF, a cadeia de custódia no relatório e a pasta com o nome do caso chegam nela.
+As imagens desta página usam dados de demonstração. Elas mostram a versão 0.1.1, em preparação. O papel timbrado com OAB e CPF, a cadeia de custódia no relatório, o cadastro de clientes e a organização por processo chegam nela.
 
 ## Recursos
 
@@ -73,7 +73,8 @@ As imagens desta página usam dados de demonstração. Elas mostram a versão 0.
 | **Dados técnicos** | Data, horário, fuso, IP público da conexão, sistema, navegador e resolução. O que não foi obtido aparece com o motivo. |
 | **Integridade** | SHA-256 de cada original, com nova conferência quando você quiser. |
 | **Preservação** | Os originais nunca são editados. Anotações e anexos são arquivos separados, com hash próprio. |
-| **Organização** | Busca por cliente, processo, domínio, tipo, responsável e data. Exportação em CSV e ZIP. |
+| **Clientes** | Cadastro com os dados principais, escolha na captura e acesso às evidências de cada cliente. |
+| **Organização** | Pastas por processo, data e motivo. Busca por cliente, processo, domínio, tipo, responsável e data. Exportação em CSV e ZIP. |
 | **Backup** | Manual, diário, semanal, mensal ou ao encerrar. A restauração confere tudo antes. |
 | **Usuários** | Cada profissional vê só as próprias evidências. Administradores veem todas. |
 | **Histórico** | Operações em sequência encadeada por hash, que permite detectar adulteração. |

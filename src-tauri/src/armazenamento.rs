@@ -2,7 +2,7 @@
 use crate::{
     banco::{atividade, config, definir_config},
     erro::{Erro, Res},
-    nucleo::{Args, Nucleo},
+    nucleo::{tem_banco, Args, Nucleo, DADOS},
     util::*,
 };
 use rusqlite::{params, Connection, OptionalExtension};
@@ -127,11 +127,35 @@ pub fn definir_inicial(n: &Nucleo, v: &Value) -> Res<Value> {
         return Err(Erro::permissao());
     }
     let p = preparar(Path::new(&Args(v).texto("caminho", "pasta")?))?;
-    let mut c = n.bd();
-    let t = c.transaction()?;
-    ativar(&t, &p)?;
-    t.commit()?;
-    Ok(json!({"caminho": p}))
+    // Pasta de outra instalação ou de uma reinstalação: usa os dados que já estão nela.
+    if tem_banco(&p) {
+        n.usar_pasta(&p)?;
+        return Ok(json!({"caminho": p, "existente": !n.sem_usuarios()?}));
+    }
+    n.mudar_banco(&p, |c| {
+        let t = c.transaction()?;
+        ativar(&t, &p)?;
+        Ok(t.commit()?)
+    })?;
+    Ok(json!({"caminho": p, "existente": false}))
+}
+
+/// Quando a pasta não é encontrada ao abrir: tenta o mesmo endereço ou o novo lugar indicado.
+pub fn localizar(n: &Nucleo, v: &Value) -> Res<Value> {
+    let Some((raiz, _)) = n.ausente() else { return Ok(Value::Null) };
+    let alvo = match Args(v).opt("caminho") {
+        Some(p) => {
+            let base = sem_prefixo_longo(&fs::canonicalize(p)?);
+            if tem_banco(&base) {
+                base
+            } else {
+                base.join(RAIZ)
+            }
+        }
+        None => raiz,
+    };
+    n.usar_pasta(&alvo)?;
+    Ok(json!({"caminho": alvo}))
 }
 
 pub fn pasta_backup(c: &Connection) -> Res<PathBuf> {
@@ -204,7 +228,7 @@ pub fn situacao(n: &Nucleo) -> Res<Value> {
     Ok(json!({
         "principal": ativa.caminho, "acessivel": acessivel,
         "evidencias": ativa.caminho.join("EVIDENCIAS"), "relatorios": ativa.caminho.join("RELATORIOS"),
-        "backups": backup, "ocupado": ocupado, "quantidade": quantidade, "livre": espaco,
+        "backups": backup, "dados": n.dados(), "ocupado": ocupado, "quantidade": quantidade, "livre": espaco,
         "ultima_gravacao": ultima, "anteriores": antigas, "alertas": alertas
     }))
 }
@@ -212,10 +236,10 @@ pub fn situacao(n: &Nucleo) -> Res<Value> {
 /// Caminho relativo e caminho completo de cada arquivo da raiz, sem temporários.
 pub fn listar_arquivos(raiz: &Path, incluir_backups: bool) -> Res<Vec<(String, PathBuf)>> {
     let mut l = vec![];
-    let it = WalkDir::new(raiz)
-        .sort_by_file_name()
-        .into_iter()
-        .filter_entry(|e| incluir_backups || e.depth() != 1 || e.file_name() != "BACKUPS");
+    let it = WalkDir::new(raiz).sort_by_file_name().into_iter().filter_entry(|e| {
+        // O banco em uso é copiado à parte, de forma consistente.
+        e.depth() != 1 || (e.file_name() != DADOS && (incluir_backups || e.file_name() != "BACKUPS"))
+    });
     for e in it {
         let e = e?;
         let nome = e.file_name().to_string_lossy();
@@ -255,6 +279,9 @@ pub fn alterar(n: &Nucleo, v: &Value) -> Res<Value> {
         }
     }
     let nova = preparar(&escolhida)?;
+    if tem_banco(&nova) {
+        return Err(Erro::validacao("Esta pasta já tem dados de outro Lex Evidencia. Escolha outra pasta."));
+    }
     let mut copiados = 0u64;
     if modo == "copiar" {
         let mut pendentes: Vec<(PathBuf, PathBuf)> = vec![];
@@ -312,22 +339,22 @@ pub fn alterar(n: &Nucleo, v: &Value) -> Res<Value> {
             somente_leitura(&p, true);
         }
     }
-    let mut c = n.bd();
-    let t = c.transaction()?;
-    let r = ativar(&t, &nova)?;
-    if modo == "copiar" {
-        t.execute("UPDATE evidencias SET raiz_id=?1", [&r.id])?;
-        t.execute("UPDATE arquivos SET raiz_id=?1", [&r.id])?;
-    }
-    atividade(
-        &t,
-        s.autor(),
-        "armazenamento.alterado",
-        &nova.to_string_lossy(),
-        &format!("Anterior: {}. Modo: {modo}. Arquivos copiados: {copiados}.", ativa.caminho.display()),
-    )?;
-    t.commit()?;
-    drop(c);
+    n.mudar_banco(&nova, |c| {
+        let t = c.transaction()?;
+        let r = ativar(&t, &nova)?;
+        if modo == "copiar" {
+            t.execute("UPDATE evidencias SET raiz_id=?1", [&r.id])?;
+            t.execute("UPDATE arquivos SET raiz_id=?1", [&r.id])?;
+        }
+        atividade(
+            &t,
+            s.autor(),
+            "armazenamento.alterado",
+            &nova.to_string_lossy(),
+            &format!("Anterior: {}. Modo: {modo}. Arquivos copiados: {copiados}.", ativa.caminho.display()),
+        )?;
+        Ok(t.commit()?)
+    })?;
     exportar_configuracoes(n);
     Ok(json!({"caminho": nova, "copiados": copiados, "anterior": ativa.caminho}))
 }

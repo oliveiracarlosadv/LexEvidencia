@@ -6,6 +6,8 @@ export interface Estado {
   pasta: string | null
   pasta_acessivel: boolean
   configuracoes: Record<string, string>
+  /** Pasta dos dados que não foi encontrada ao abrir. */
+  pasta_ausente: { caminho: string; motivo: string } | null
 }
 export interface Perfil {
   id: string
@@ -77,4 +79,15 @@ export interface Escritorio {
   cor_primaria: string
   cor_secundaria: string
   logo: string | null
+}
+export interface Cliente {
+  id: string
+  nome: string
+  documento: string
+  telefone: string
+  email: string
+  endereco: string
+  observacoes: string
+  responsavel: string
+  evidencias: number
 }

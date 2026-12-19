@@ -6,6 +6,8 @@ Escolha a pasta principal. Pode ser Documentos, outro disco ou um SSD externo. D
 
 O aplicativo mostra um **código de recuperação** uma única vez. Guarde-o fora do computador. Ele redefine a senha sem perder os dados cifrados.
 
+Se a pasta escolhida já tiver dados do Lex Evidencia, o aplicativo passa a usá-los. Entre com a senha que você já tinha.
+
 Se você já tem um backup, escolha a pasta e use **Já tenho um backup**.
 
 ## Capturar uma página da internet
@@ -21,11 +23,33 @@ Em conversas com rolagem própria, como no WhatsApp Web, só o trecho visível a
 
 Para escolher o navegador, use a lista **Navegador** antes de abrir a página. Ela mostra os compatíveis instalados: Chrome, Edge, Brave, Chromium e Vivaldi. Com o navegador de coleta aberto, feche-o para trocar. Firefox e Safari não permitem esse tipo de captura. Com eles, use a captura de janela.
 
-## Onde a evidência é salva
+## Onde tudo é salvo
 
-A pasta recebe o número do processo e o motivo informados na captura, por exemplo `EVIDENCIAS/0000001-00.2026.8.14.0301 - Ofensa em rede social/LEX-…`. Capturas com o mesmo processo e motivo ficam juntas, cada uma em sua subpasta. Motivos longos são abreviados, e caracteres que o sistema não aceita em nomes de pasta viram espaço.
+Tudo fica em `LEX_EVIDENCIA`, dentro da pasta que você escolheu: cadastros, evidências, relatórios e backups. As evidências são organizadas por processo, data e motivo:
+
+```text
+EVIDENCIAS/
+  0000001-00.2026.8.14.0301/
+    2026-12-19/
+      Ofensa em rede social/
+        LEX-20261219-XXXXXXXXXX/
+```
+
+Assim, as capturas do mesmo processo ficam juntas, e cada uma tem a própria pasta. Sem processo ou motivo informado, a pasta se chama `Sem processo` ou `Sem motivo`. Textos longos são abreviados, e caracteres que o sistema não aceita viram espaço. Os relatórios seguem a mesma organização em `RELATORIOS`.
 
 Preencha processo e motivo antes de capturar. Se você mudar esses dados depois, a pasta mantém o nome original, para preservar o registro. Como o motivo aparece no nome da pasta, evite incluir nele dados sigilosos.
+
+Fora dessa pasta ficam só o endereço dela e o perfil do navegador de coleta, que guarda os acessos às suas contas e não deve ir para discos compartilhados.
+
+Não altere nem apague a pasta `DADOS`. Ela contém o banco do aplicativo. Se a pasta principal estiver no Google Drive, OneDrive ou Dropbox, use o aplicativo em um computador por vez e espere a sincronização terminar antes de abrir em outro.
+
+## Clientes
+
+Em **Clientes**, cadastre nome, CPF ou CNPJ, telefone, e-mail, endereço e observações. Só o nome é obrigatório. Na captura, escolha o cliente na lista ou use **Cadastrar cliente** sem sair da tela.
+
+Cada profissional vê os próprios clientes. Administradores veem todos. **Ver evidências** abre a biblioteca filtrada pelo cliente.
+
+Mudar ou excluir um cadastro não altera as evidências, que mantêm o nome informado na captura.
 
 ## Capturar tela, janela ou área
 
@@ -83,7 +107,7 @@ Ao juntar aos autos, identifique como sensível o documento que exponha a intimi
 
 ### Trocar a pasta principal
 
-**Copiar tudo** leva os arquivos e confere cada cópia. **Só novos registros** mantém os antigos onde estão. Nos dois casos, a pasta anterior não é apagada.
+**Copiar tudo** leva os arquivos e confere cada cópia. **Só novos registros** mantém os antigos onde estão. Nos dois casos, o banco de dados passa para a nova pasta, e a pasta anterior não é apagada.
 
 ### Restaurar um backup
 
@@ -93,7 +117,7 @@ O aplicativo confere o arquivo e mostra o que será recuperado. Antes de restaur
 
 | Situação | O que fazer |
 |---|---|
-| A pasta principal não está acessível | Conecte o disco. Se ele foi perdido, restaure um backup em uma nova pasta. |
+| A pasta dos dados não foi encontrada | Conecte o disco e use **Tentar de novo**. Se a pasta mudou de lugar, use **Localizar pasta**. Se ele foi perdido, restaure um backup em uma nova pasta. |
 | O navegador de coleta não responde | Feche as janelas dele e abra de novo. |
 | O IP aparece como não coletado | Confira a internet. A captura continua válida, e o motivo fica registrado. |
 | Conta bloqueada | Aguarde o tempo indicado ou use o código de recuperação. |

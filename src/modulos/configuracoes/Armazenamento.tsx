@@ -10,6 +10,7 @@ export interface Situacao {
   evidencias: string
   relatorios: string
   backups: string
+  dados: string
   ocupado: number
   quantidade: number
   livre: number | null
@@ -41,6 +42,7 @@ export function Armazenamento({ admin, atualizar }: PropsConfig) {
         <dt>Evidências</dt><dd className="caminho">{s.evidencias}</dd>
         <dt>Relatórios</dt><dd className="caminho">{s.relatorios}</dd>
         <dt>Backups</dt><dd className="caminho">{s.backups}</dd>
+        <dt>Banco de dados</dt><dd className="caminho">{s.dados}</dd>
         <dt>Espaço ocupado</dt><dd>{tamanho(s.ocupado)} em {s.quantidade} arquivo(s)</dd>
         <dt>Espaço disponível</dt><dd>{tamanho(s.livre)}</dd>
         <dt>Última gravação</dt><dd>{dataHora(s.ultima_gravacao)}</dd>
@@ -60,6 +62,7 @@ export function Armazenamento({ admin, atualizar }: PropsConfig) {
         <Janela titulo="Alterar pasta principal" fechar={() => !ocupado && setNova(null)}>
           <p className="caminho">{nova}</p>
           <p><strong>Copiar tudo:</strong> leva arquivos e configurações para a nova pasta e confere cada cópia. A pasta anterior não é apagada.</p>
+          <p>Nos dois casos, o banco de dados passa para a nova pasta.</p>
           <p><strong>Só novos registros:</strong> os arquivos atuais ficam onde estão e continuam acessíveis enquanto o disco estiver conectado.</p>
           <div className="acoes fim">
             <Botao disabled={!!ocupado} onClick={() => setNova(null)}>Cancelar</Botao>

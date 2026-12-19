@@ -12,6 +12,7 @@ const F = { texto: '', cliente: '', processo: '', dominio: '', tipo: '', usuario
 const PAGINA = 24
 // Mantém os filtros ao voltar de uma evidência.
 let memoria = F
+export const filtrarPorCliente = (cliente: string) => void (memoria = { ...F, cliente })
 
 export function Biblioteca({ navegar, perfil }: { navegar: Navegar; perfil: Perfil }) {
   const { avisar } = useAmbiente()

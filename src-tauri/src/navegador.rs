@@ -184,7 +184,7 @@ pub fn abrir(n: &Nucleo, v: &Value) -> Res<Value> {
         .iter()
         .find(|(x, _)| escolha.as_deref().is_none_or(|e| e == x))
         .ok_or_else(|| Erro::novo("sem_navegador", "Nenhum navegador compatível foi encontrado. Instale o Chrome, Edge, Brave ou Chromium para capturar páginas completas."))?;
-    let perfil = n.dados.join("navegador-coleta").join(nome.replace(' ', "-").to_lowercase());
+    let perfil = n.local.join("navegador-coleta").join(nome.replace(' ', "-").to_lowercase());
     limpar_cache(&perfil);
     let b = iniciar(caminho, nome, &perfil, &url, &[])?;
     *travar(&n.navegador) = Some(b);
@@ -469,7 +469,7 @@ pub fn abrir_para_teste(n: &Nucleo, url: &str) -> Res<bool> {
     let b = iniciar(
         &p,
         &nome,
-        &n.dados.join("navegador-teste"),
+        &n.local.join("navegador-teste"),
         url,
         &["--headless=new", "--window-size=1200,800", "--no-sandbox"],
     )?;

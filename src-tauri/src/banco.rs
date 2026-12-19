@@ -8,6 +8,12 @@ use std::path::Path;
 
 pub const VERSAO_ESQUEMA: i64 = 1;
 
+/// Tabelas acrescentadas sem mudar as existentes: valem para bancos novos, antigos e de backups.
+const ACRESCIMOS: &str = "CREATE TABLE IF NOT EXISTS clientes(
+  id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL REFERENCES usuarios(id), nome TEXT NOT NULL,
+  documento TEXT NOT NULL, telefone TEXT NOT NULL, email TEXT NOT NULL, endereco TEXT NOT NULL,
+  observacoes TEXT NOT NULL, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);";
+
 const ESQUEMA: &str = r#"
 CREATE TABLE configuracoes(chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 
@@ -89,8 +95,10 @@ BEGIN SELECT RAISE(ABORT,'O histórico de atividades é imutável.'); END;
 pub fn abrir(p: &Path) -> Res<Connection> {
     let c = Connection::open(p)?;
     privado(p);
+    // Sem WAL: o banco fica na pasta do usuário, que pode estar em disco externo ou sincronizado,
+    // onde um arquivo único e sempre completo é mais seguro.
     c.execute_batch(
-        "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;",
+        "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;",
     )?;
     let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if v == 0 {
@@ -101,6 +109,7 @@ pub fn abrir(p: &Path) -> Res<Connection> {
             "O banco foi criado por uma versão mais nova do Lex Evidencia. Atualize o aplicativo.",
         ));
     }
+    c.execute_batch(ACRESCIMOS)?;
     Ok(c)
 }
 

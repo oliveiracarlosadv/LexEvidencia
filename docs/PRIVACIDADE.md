@@ -9,8 +9,11 @@ O Lex Evidencia é um programa instalado no seu computador. A Lex Tecnologias n�
 | Nome, profissão, registro e e-mail | Identificar o responsável pela coleta | Banco local e metadados das evidências |
 | CPF e telefone | Cadastro profissional | Banco local, cifrados. O CPF parcial também consta nos metadados e relatórios. |
 | Dados do escritório | Identidade dos relatórios | Banco local |
+| Cadastro de clientes | Identificar o caso | Banco local, sem cifra. O nome também consta nos relatórios. |
 | IP público, sistema e navegador | Contexto técnico da captura | Metadados da evidência |
 | Conteúdo capturado | Prova | Pasta escolhida pelo usuário |
+
+O banco local fica na pasta escolhida pelo usuário. Se ela for sincronizada com um serviço de nuvem, esse serviço também recebe os dados.
 
 ## Transmissões
 
@@ -24,6 +27,7 @@ O Lex Evidencia é um programa instalado no seu computador. A Lex Tecnologias n�
 
 - Exportação dos próprios dados em Configurações, Perfil.
 - Correção do cadastro a qualquer momento.
+- Exclusão do cadastro de clientes. O histórico de operações guarda só o identificador, sem dados pessoais do cliente.
 - Exclusão definitiva de evidências por administrador, com confirmação. Cópias em backups precisam ser apagadas à parte.
 - Acesso por perfil e histórico de operações.
 

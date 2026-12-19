@@ -4,6 +4,7 @@ pub mod armazenamento;
 pub mod backup;
 pub mod banco;
 pub mod captura;
+pub mod clientes;
 pub mod erro;
 pub mod escritorio;
 pub mod evidencias;

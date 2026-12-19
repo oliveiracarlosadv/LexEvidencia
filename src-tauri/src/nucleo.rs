@@ -35,8 +35,16 @@ pub struct Quadro {
     pub monitor: Value,
 }
 
+const BANCO: &str = "lex-evidencia.sqlite";
+/// Pasta do banco e das miniaturas, dentro de LEX_EVIDENCIA.
+pub const DADOS: &str = "DADOS";
+
 pub struct Nucleo {
-    pub dados: PathBuf,
+    /// Pasta do sistema para o aplicativo. Guarda só o endereço da pasta escolhida e o perfil do navegador de coleta.
+    pub local: PathBuf,
+    dados: Mutex<PathBuf>,
+    /// Pasta escolhida que não foi encontrada ao abrir, com o motivo.
+    ausente: Mutex<Option<(PathBuf, String)>>,
     conexao: Mutex<Connection>,
     sessao: Mutex<Option<(Sessao, Instant)>>,
     pub quadro: Mutex<Option<Quadro>>,
@@ -45,18 +53,78 @@ pub struct Nucleo {
     pub arquivos_em_uso: Mutex<()>,
 }
 
+fn ler_endereco(local: &Path) -> Option<PathBuf> {
+    let v: Value = serde_json::from_slice(&std::fs::read(local.join("pasta.json")).ok()?).ok()?;
+    v["pasta"].as_str().map(PathBuf::from)
+}
+fn gravar_endereco(local: &Path, raiz: &Path) -> Res<()> {
+    let tmp = local.join("pasta.json.partial");
+    std::fs::write(&tmp, serde_json::to_vec(&serde_json::json!({"pasta": raiz}))?)?;
+    std::fs::rename(&tmp, local.join("pasta.json"))?;
+    Ok(())
+}
+
+pub fn tem_banco(raiz: &Path) -> bool {
+    raiz.join(DADOS).join(BANCO).is_file()
+}
+
+/// Abre o banco de uma pasta existente. Nunca cria um vazio no lugar de um banco que não foi encontrado.
+fn abrir_de(raiz: &Path) -> Res<Connection> {
+    if !tem_banco(raiz) {
+        return Err(Erro::novo("pasta_indisponivel", "O banco de dados não foi encontrado nesta pasta."));
+    }
+    let c = banco::abrir(&raiz.join(DADOS).join(BANCO))?;
+    // A pasta pode ter mudado de lugar ou de letra de unidade.
+    let texto = raiz.to_string_lossy();
+    c.execute("UPDATE raizes SET caminho=?1 WHERE ativa=1 AND caminho<>?1", [&texto])?;
+    Ok(c)
+}
+
+fn contar_usuarios(c: &Connection) -> Res<i64> {
+    Ok(c.query_row("SELECT COUNT(*) FROM usuarios", [], |r| r.get(0))?)
+}
+
 impl Nucleo {
-    pub fn abrir(dados: &Path) -> Res<Self> {
-        std::fs::create_dir_all(dados)?;
-        privado(dados);
-        Ok(Self {
-            dados: dados.to_path_buf(),
-            conexao: Mutex::new(banco::abrir(&dados.join("lex-evidencia.sqlite"))?),
+    pub fn abrir(local: &Path) -> Res<Self> {
+        std::fs::create_dir_all(local)?;
+        privado(local);
+        let (dados, conexao, ausente) = match ler_endereco(local) {
+            Some(raiz) => match abrir_de(&raiz) {
+                Ok(c) => (raiz.join(DADOS), c, None),
+                Err(e) => (local.to_path_buf(), banco::abrir(Path::new(":memory:"))?, Some((raiz, e.mensagem))),
+            },
+            None => (local.to_path_buf(), banco::abrir(&local.join(BANCO))?, None),
+        };
+        let n = Self {
+            local: local.to_path_buf(),
+            dados: Mutex::new(dados),
+            ausente: Mutex::new(ausente),
+            conexao: Mutex::new(conexao),
             sessao: Mutex::new(None),
             quadro: Mutex::new(None),
             navegador: Mutex::new(None),
             arquivos_em_uso: Mutex::new(()),
-        })
+        };
+        n.trazer_banco_antigo();
+        Ok(n)
+    }
+
+    /// Até a versão 0.1.0, o banco ficava na pasta do sistema. Leva-o para a pasta escolhida.
+    /// Se não for possível agora, segue como estava e tenta na próxima abertura.
+    fn trazer_banco_antigo(&self) {
+        if ler_endereco(&self.local).is_some() {
+            return;
+        }
+        let raiz = crate::armazenamento::raiz_ativa(&self.bd()).ok().filter(|r| r.exigir().is_ok());
+        let Some(raiz) = raiz else { return };
+        let r = self.mudar_banco(&raiz.caminho, |c| {
+            banco::atividade(c, None, "armazenamento.banco_movido", &raiz.caminho.to_string_lossy(), "")
+        });
+        match r {
+            // As miniaturas são refeitas quando necessário.
+            Ok(()) => drop(std::fs::remove_dir_all(self.local.join("miniaturas"))),
+            Err(e) => eprintln!("O banco continua na pasta do sistema: {}", e.mensagem),
+        }
     }
 
     /// Conexão com o banco. Não é reentrante: não chame duas vezes no mesmo escopo.
@@ -64,8 +132,84 @@ impl Nucleo {
         travar(&self.conexao)
     }
 
+    pub fn dados(&self) -> PathBuf {
+        travar(&self.dados).clone()
+    }
     pub fn caminho_banco(&self) -> PathBuf {
-        self.dados.join("lex-evidencia.sqlite")
+        self.dados().join(BANCO)
+    }
+    pub fn ausente(&self) -> Option<(PathBuf, String)> {
+        travar(&self.ausente).clone()
+    }
+
+    /// Passa a usar o banco que já existe em uma pasta LEX_EVIDENCIA. Só vale sem usuários no banco atual.
+    pub fn usar_pasta(&self, raiz: &Path) -> Res<()> {
+        let mut g = travar(&self.conexao);
+        if contar_usuarios(&g)? > 0 {
+            return Err(Erro::permissao());
+        }
+        let novo = abrir_de(raiz)?;
+        gravar_endereco(&self.local, raiz)?;
+        drop(std::mem::replace(&mut *g, novo));
+        *travar(&self.dados) = raiz.join(DADOS);
+        *travar(&self.ausente) = None;
+        // Banco provisório da primeira abertura, ainda sem cadastro.
+        let _ = std::fs::remove_file(self.local.join(BANCO));
+        Ok(())
+    }
+
+    /// Copia o banco para outra pasta, confere a cópia, aplica `ajuste` nela e só então passa a usá-la.
+    /// Em caso de falha, nada muda. O banco anterior é renomeado, nunca apagado, salvo se ainda não tiver cadastro.
+    pub fn mudar_banco<T>(&self, raiz: &Path, ajuste: impl FnOnce(&mut Connection) -> Res<T>) -> Res<T> {
+        let pasta = raiz.join(DADOS);
+        std::fs::create_dir_all(&pasta)?;
+        privado(&pasta);
+        let alvo = pasta.join(BANCO);
+        let anterior = self.caminho_banco();
+        let mut g = travar(&self.conexao);
+        if anterior == alvo {
+            return ajuste(&mut g);
+        }
+        let novo = pasta.join(format!("mudanca-{}.partial", uuid::Uuid::new_v4()));
+        let carimbo = chrono::Local::now().format("%Y%m%d-%H%M%S%3f");
+        let r = (|| -> Res<(T, Connection)> {
+            g.execute("VACUUM INTO ?1", [novo.to_string_lossy()])?;
+            let v = {
+                let mut c = banco::abrir(&novo)?;
+                let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+                let conta = |c: &Connection| -> Res<(i64, i64, i64, i64)> {
+                    Ok(c.query_row(
+                        "SELECT (SELECT COUNT(*) FROM usuarios),(SELECT COUNT(*) FROM evidencias),
+                         (SELECT COUNT(*) FROM arquivos),(SELECT COUNT(*) FROM atividades)",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )?)
+                };
+                if ok != "ok" || conta(&c)? != conta(&g)? {
+                    return Err(Erro::novo("conferencia", "A cópia do banco de dados não confere com o original."));
+                }
+                ajuste(&mut c)?
+            };
+            if alvo.exists() {
+                std::fs::rename(&alvo, pasta.join(format!("banco-anterior-{carimbo}.sqlite")))?;
+            }
+            std::fs::rename(&novo, &alvo)?;
+            let c = banco::abrir(&alvo)?;
+            gravar_endereco(&self.local, raiz)?;
+            Ok((v, c))
+        })();
+        let (v, c) = r.inspect_err(|_| {
+            let _ = std::fs::remove_file(&novo);
+        })?;
+        let provisorio = contar_usuarios(&g)? == 0;
+        drop(std::mem::replace(&mut *g, c));
+        *travar(&self.dados) = pasta;
+        if provisorio {
+            let _ = std::fs::remove_file(&anterior);
+        } else {
+            let _ = std::fs::rename(&anterior, anterior.with_file_name(format!("banco-movido-{carimbo}.sqlite")));
+        }
+        Ok(v)
     }
 
     pub fn entrar(&self, s: Sessao) {
@@ -115,14 +259,13 @@ impl Nucleo {
     }
 
     pub fn sem_usuarios(&self) -> Res<bool> {
-        Ok(self.bd().query_row("SELECT COUNT(*) FROM usuarios", [], |r| r.get::<_, i64>(0))? == 0)
+        Ok(contar_usuarios(&self.bd())? == 0)
     }
 
     /// Troca o banco em uso por outro arquivo já validado. O atual é renomeado, nunca apagado.
     pub fn substituir_banco(&self, novo: &Path, guardar_como: &Path) -> Res<()> {
         let atual = self.caminho_banco();
         let mut g = travar(&self.conexao);
-        g.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         let antigo = std::mem::replace(&mut *g, Connection::open_in_memory()?);
         drop(antigo);
         for ext in ["-wal", "-shm"] {

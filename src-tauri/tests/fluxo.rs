@@ -317,7 +317,9 @@ fn migracao_de_pasta() {
     let a = novo();
     let id = capturar(&a, 200);
     let (_, p) = original(&a, &id);
-    let caso = a.base.join("disco/LEX_EVIDENCIA/EVIDENCIAS/0000001-00.2026.8.14.0301 - Descrição");
+    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let caso =
+        a.base.join("disco/LEX_EVIDENCIA/EVIDENCIAS").join("0000001-00.2026.8.14.0301").join(hoje).join("Descrição");
     assert_eq!(p, caso.join(&id).join("original.png"));
     // Mudar o processo depois não move os originais.
     ok(&a, "complementar", json!({"id": id, "processo": "outro", "descricao": "novo motivo"}));
@@ -349,8 +351,126 @@ fn migracao_de_pasta() {
     fs::rename(a.base.join("disco2"), a.base.join("fora")).unwrap();
     assert_eq!(ok(&a, "executar_backup", json!({}))["resultado"], "parcial");
     assert!(!ok(&a, "armazenamento", json!({}))["alertas"].as_array().unwrap().is_empty());
-    fs::rename(&c, a.base.join("fora3")).unwrap();
+    let ev = c.join("LEX_EVIDENCIA/EVIDENCIAS");
+    fs::rename(&ev, c.join("fora")).unwrap();
     assert_eq!(erro(&a, "capturar_pagina", json!({"autorizado": true})), "pasta_indisponivel");
+}
+
+fn banco_em(p: &Path) -> PathBuf {
+    p.join("LEX_EVIDENCIA/DADOS/lex-evidencia.sqlite")
+}
+
+#[test]
+fn tudo_fica_na_pasta_escolhida() {
+    let Amb { _d, base, n } = novo();
+    let a = Amb { _d, base: base.clone(), n };
+    let id = capturar(&a, 200);
+    ok(&a, "salvar_cliente", json!({"nome": "Cliente A"}));
+    let app = base.join("app");
+    assert!(banco_em(&base.join("disco")).is_file() && !app.join("lex-evidencia.sqlite").exists());
+
+    // Trocar de pasta leva o banco junto e guarda o anterior com outro nome.
+    ok(&a, "alterar_pasta", json!({"caminho": base.join("disco2"), "modo": "copiar"}));
+    assert!(banco_em(&base.join("disco2")).is_file() && !banco_em(&base.join("disco")).exists());
+    assert_eq!(fs::read_dir(base.join("disco/LEX_EVIDENCIA/DADOS")).unwrap().count(), 1);
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+    let Amb { _d, n, .. } = a;
+    drop(n);
+
+    // Disco ausente: avisa, recusa os comandos e não cria um banco vazio.
+    fs::rename(base.join("disco2"), base.join("mudou")).unwrap();
+    let a = Amb { _d, base: base.clone(), n: Nucleo::abrir(&app).unwrap() };
+    assert!(ok(&a, "estado", json!({}))["pasta_ausente"]["caminho"].as_str().unwrap().contains("disco2"));
+    assert_eq!(erro(&a, "registrar", usuario("x@teste.invalid")), "pasta_indisponivel");
+    assert_eq!(erro(&a, "localizar_pasta", json!({})), "pasta_indisponivel");
+    assert!(!base.join("disco2").exists());
+
+    // Pasta em novo lugar: volta com os mesmos dados e os originais no caminho atual.
+    ok(&a, "localizar_pasta", json!({"caminho": base.join("mudou")}));
+    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+    assert!(original(&a, &id).1.starts_with(base.join("mudou")));
+    assert_eq!(ok(&a, "clientes", json!({}))[0]["evidencias"], 1);
+
+    // Outra instalação que escolhe a mesma pasta encontra os dados existentes.
+    let Amb { _d, n, .. } = a;
+    drop(n);
+    let b = Amb { _d, base: base.clone(), n: Nucleo::abrir(&base.join("app2")).unwrap() };
+    assert_eq!(ok(&b, "definir_pasta_inicial", json!({"caminho": base.join("mudou")}))["existente"], true);
+    ok(&b, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    assert_eq!(ok(&b, "conferir_atividades", json!({}))["falha"], Value::Null);
+}
+
+#[test]
+fn banco_da_versao_anterior_vai_para_a_pasta() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    let Amb { _d, base, n } = a;
+    drop(n);
+    // Reproduz a 0.1.0: banco em modo WAL na pasta do sistema, sem endereço gravado nem tabela de clientes.
+    let app = base.join("app");
+    let antigo = app.join("lex-evidencia.sqlite");
+    fs::rename(banco_em(&base.join("disco")), &antigo).unwrap();
+    fs::remove_file(app.join("pasta.json")).unwrap();
+    rusqlite::Connection::open(&antigo)
+        .unwrap()
+        .execute_batch("PRAGMA journal_mode=WAL; DROP TABLE clientes; UPDATE configuracoes SET valor=valor;")
+        .unwrap();
+
+    // Com o disco desconectado, nada muda.
+    fs::rename(base.join("disco"), base.join("longe")).unwrap();
+    drop(Nucleo::abrir(&app).unwrap());
+    assert!(antigo.is_file());
+    fs::rename(base.join("longe"), base.join("disco")).unwrap();
+
+    let a = Amb { _d, base: base.clone(), n: Nucleo::abrir(&app).unwrap() };
+    assert!(banco_em(&base.join("disco")).is_file() && !antigo.exists());
+    // O banco antigo é preservado com outro nome.
+    let guardado =
+        fs::read_dir(&app).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().starts_with("banco-movido-"));
+    assert!(guardado);
+    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+    assert_eq!(ok(&a, "conferir_atividades", json!({}))["falha"], Value::Null);
+    ok(&a, "salvar_cliente", json!({"nome": "Cliente A"}));
+}
+
+#[test]
+fn clientes() {
+    let a = novo();
+    capturar(&a, 200);
+    let dados = json!({"nome": "Cliente A", "documento": "529.982.247-25", "telefone": "(91) 99999-0000", "email": "c@teste.invalid"});
+    let id = ok(&a, "salvar_cliente", dados.clone())["id"].clone();
+    let l = ok(&a, "clientes", json!({}));
+    assert_eq!((l[0]["documento"].as_str(), l[0]["evidencias"].as_i64()), (Some("529.982.247-25"), Some(1)));
+    for ruim in [
+        json!({"nome": ""}),
+        json!({"nome": "cliente a"}),
+        json!({"nome": "B", "documento": "123"}),
+        json!({"nome": "B", "documento": "52998224725"}),
+        json!({"nome": "B", "email": "x"}),
+    ] {
+        assert_eq!(erro(&a, "salvar_cliente", ruim), "validacao");
+    }
+    ok(&a, "salvar_cliente", json!({"id": id, "nome": "Cliente A", "telefone": "1"}));
+    assert_eq!(ok(&a, "clientes", json!({})).as_array().unwrap().len(), 1);
+    // O histórico, que é imutável, não guarda dados pessoais do cliente.
+    let h = ok(&a, "atividades", json!({"texto": "cliente."}));
+    assert_eq!(h.as_array().unwrap().len(), 2);
+    assert!(!h.to_string().contains("Cliente A"));
+
+    // Outro profissional não vê nem altera.
+    let mut u = usuario("prof@teste.invalid");
+    u["papel"] = json!("profissional");
+    u["cpf"] = json!("111.444.777-35");
+    ok(&a, "registrar", u);
+    ok(&a, "entrar", json!({"email": "prof@teste.invalid", "senha": SENHA}));
+    assert_eq!(ok(&a, "clientes", json!({})), json!([]));
+    assert_eq!(erro(&a, "salvar_cliente", json!({"id": id, "nome": "X"})), "ausente");
+    assert_eq!(erro(&a, "excluir_cliente", json!({"id": id})), "ausente");
+    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    ok(&a, "excluir_cliente", json!({"id": id}));
+    assert_eq!(ok(&a, "clientes", json!({})), json!([]));
 }
 
 /// Captura real de uma página longa com um navegador Chromium instalado, sem janela.

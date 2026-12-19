@@ -1,4 +1,4 @@
-import { Camera, FileText, History, Images, LayoutDashboard, LogOut, Settings, WifiOff } from 'lucide-react'
+import { Camera, FileText, History, Images, LayoutDashboard, LogOut, Settings, Users, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Botao, Janela, useAmbiente } from './componentes/base'
 import { Marca } from './componentes/marca'
@@ -6,8 +6,10 @@ import { Biblioteca } from './modulos/biblioteca/Biblioteca'
 import { DetalheEvidencia } from './modulos/biblioteca/DetalheEvidencia'
 import { Acesso } from './modulos/autenticacao/Acesso'
 import { CodigoRecuperacao } from './modulos/autenticacao/CodigoRecuperacao'
+import { PastaAusente } from './modulos/autenticacao/PastaAusente'
 import { PrimeiroUso } from './modulos/autenticacao/PrimeiroUso'
 import { Captura } from './modulos/captura/Captura'
+import { Clientes } from './modulos/clientes/Clientes'
 import { Configuracoes, type AbaConfig } from './modulos/configuracoes/Configuracoes'
 import { Historico } from './modulos/historico/Historico'
 import { Painel } from './modulos/painel/Painel'
@@ -16,7 +18,7 @@ import { api, definirAoPerderSessao, encerrarAgora, escutar, mensagemDe } from '
 import type { Estado, Perfil } from './servicos/tipos'
 
 export type Rota =
-  | { tela: 'painel' | 'captura' | 'biblioteca' | 'relatorios' | 'historico' }
+  | { tela: 'painel' | 'captura' | 'clientes' | 'biblioteca' | 'relatorios' | 'historico' }
   | { tela: 'evidencia'; id: string }
   | { tela: 'configuracoes'; aba?: AbaConfig }
 export type Navegar = (r: Rota) => void
@@ -25,6 +27,7 @@ const MENU = [
   ['painel', 'Painel', LayoutDashboard],
   ['captura', 'Capturar', Camera],
   ['biblioteca', 'Biblioteca', Images],
+  ['clientes', 'Clientes', Users],
   ['relatorios', 'Relatórios', FileText],
   ['historico', 'Histórico', History],
   ['configuracoes', 'Configurações', Settings],
@@ -83,6 +86,7 @@ export function App() {
 
   if (falha) return <main className="acesso"><div className="cartao"><h1>Não foi possível iniciar</h1><p>{falha}</p></div></main>
   if (!estado) return null
+  if (estado.pasta_ausente) return <PastaAusente {...estado.pasta_ausente} atualizar={atualizar} />
   if (codigo) return <CodigoRecuperacao codigo={codigo} continuar={() => { setCodigo(null); void atualizar() }} />
   if (!estado.tem_usuarios) return <PrimeiroUso estado={estado} atualizar={atualizar} mostrarCodigo={setCodigo} />
   if (!perfil) return <Acesso aoEntrar={(p) => { setPerfil(p); setRota({ tela: 'painel' }); void atualizar() }} mostrarCodigo={setCodigo} />
@@ -125,6 +129,7 @@ export function App() {
         {rota.tela === 'painel' && <Painel navegar={setRota} />}
         {rota.tela === 'captura' && <Captura navegar={setRota} estado={estado} />}
         {rota.tela === 'biblioteca' && <Biblioteca navegar={setRota} perfil={perfil} />}
+        {rota.tela === 'clientes' && <Clientes navegar={setRota} perfil={perfil} />}
         {rota.tela === 'evidencia' && <DetalheEvidencia key={rota.id} id={rota.id} navegar={setRota} perfil={perfil} />}
         {rota.tela === 'relatorios' && <Relatorios navegar={setRota} />}
         {rota.tela === 'historico' && <Historico navegar={setRota} perfil={perfil} />}

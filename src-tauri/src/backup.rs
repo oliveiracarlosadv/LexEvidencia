@@ -61,7 +61,7 @@ fn gerar(n: &Nucleo, destino: &Path, tipo: &str) -> Res<Feito> {
     let nome = format!("backup-{}.zip", Local::now().format("%Y%m%d-%H%M%S%3f"));
     let final_ = destino.join(&nome);
     let tmp = destino.join(format!("{nome}.partial"));
-    let copia_bd = n.dados.join(format!("copia-{}.sqlite", uuid::Uuid::new_v4()));
+    let copia_bd = n.dados().join(format!("copia-{}.sqlite", uuid::Uuid::new_v4()));
     let r = (|| -> Res<Feito> {
         n.bd().execute("VACUUM INTO ?1", [copia_bd.to_string_lossy()])?;
         privado(&copia_bd);
@@ -248,7 +248,7 @@ fn comparar(man: &Value, raiz: &Path) -> Res<(Vec<String>, Vec<String>, u64)> {
 
 fn extrair_banco(n: &Nucleo, p: &Path) -> Res<PathBuf> {
     let mut z = ZipArchive::new(File::open(p)?)?;
-    let alvo = n.dados.join(format!("restaurar-{}.sqlite", uuid::Uuid::new_v4()));
+    let alvo = n.dados().join(format!("restaurar-{}.sqlite", uuid::Uuid::new_v4()));
     let mut f = File::create(&alvo)?;
     std::io::copy(&mut z.by_name("banco.sqlite")?, &mut f)?;
     f.sync_all()?;
@@ -384,7 +384,7 @@ pub fn restaurar(n: &Nucleo, v: &Value) -> Res<Value> {
             t.commit()?;
             c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         }
-        n.substituir_banco(&novo, &n.dados.join(format!("banco-antes-da-restauracao-{carimbo}.sqlite")))
+        n.substituir_banco(&novo, &n.dados().join(format!("banco-antes-da-restauracao-{carimbo}.sqlite")))
     })();
     apagar_banco(&novo);
     r?;

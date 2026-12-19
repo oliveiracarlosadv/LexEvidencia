@@ -238,18 +238,24 @@ pub fn nome_de_pasta(texto: &str, maximo: usize) -> String {
         nome.extend(palavra.chars().take(maximo));
     }
     // O Windows ignora ponto e espaço no fim; ponto no início oculta a pasta no macOS e no Linux.
-    nome.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string()
+    let nome = nome.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string();
+    // Nomes de dispositivos do Windows, com ou sem extensão, não podem ser pastas.
+    let base = nome.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let numerado = |p: &str| base.strip_prefix(p).is_some_and(|r| r.len() == 1 && r.as_bytes()[0].is_ascii_digit());
+    if ["CON", "PRN", "AUX", "NUL"].contains(&base.as_str()) || numerado("COM") || numerado("LPT") {
+        return format!("_{nome}");
+    }
+    nome
 }
 
-/// Pasta que reúne as evidências de um mesmo processo e motivo.
-pub fn pasta_do_caso(processo: &str, motivo: &str) -> String {
-    let (p, m) = (nome_de_pasta(processo, 40), nome_de_pasta(motivo, 50));
-    match (p.is_empty(), m.is_empty()) {
-        (false, false) => format!("{p} - {m}"),
-        (false, true) => format!("{p} - Sem motivo"),
-        (true, false) => format!("Sem processo - {m}"),
-        (true, true) => "Sem processo e motivo".into(),
-    }
+/// Pasta do processo, com uma subpasta por data e, nela, uma por motivo.
+pub fn pasta_do_caso(processo: &str, data: &str, motivo: &str) -> String {
+    let ou = |t: String, padrao: &str| if t.is_empty() { padrao.to_string() } else { t };
+    format!(
+        "{}/{data}/{}",
+        ou(nome_de_pasta(processo, 40), "Sem processo"),
+        ou(nome_de_pasta(motivo, 50), "Sem motivo")
+    )
 }
 
 #[cfg(test)]
@@ -302,18 +308,19 @@ mod testes {
     }
 
     #[test]
-    fn pasta_com_processo_e_motivo() {
+    fn pasta_com_processo_data_e_motivo() {
         use super::{pasta_do_caso, relativo_seguro};
-        let n = "0000001-00.2026.8.14.0301";
-        assert_eq!(pasta_do_caso(n, "Ofensa em rede social"), format!("{n} - Ofensa em rede social"));
-        assert_eq!(pasta_do_caso("", "Ameaça"), "Sem processo - Ameaça");
-        assert_eq!(pasta_do_caso(n, " "), format!("{n} - Sem motivo"));
-        assert_eq!(pasta_do_caso("../..", "..."), "Sem processo e motivo");
-        assert_eq!(pasta_do_caso("../../x", "a/b\\c:d*\n\"e\"."), "x - a b c d e");
-        assert_eq!(pasta_do_caso("CON", ""), "CON - Sem motivo");
+        let (n, d) = ("0000001-00.2026.8.14.0301", "2026-12-19");
+        assert_eq!(pasta_do_caso(n, d, "Ofensa em rede social"), format!("{n}/{d}/Ofensa em rede social"));
+        assert_eq!(pasta_do_caso("", d, "Ameaça"), format!("Sem processo/{d}/Ameaça"));
+        assert_eq!(pasta_do_caso("../..", d, "..."), format!("Sem processo/{d}/Sem motivo"));
+        assert_eq!(pasta_do_caso("../../x", d, "a/b\\c:d*\n\"e\"."), format!("x/{d}/a b c d e"));
+        assert_eq!(pasta_do_caso("con", d, "lpt1.txt"), format!("_con/{d}/_lpt1.txt"));
+        assert_eq!(pasta_do_caso("Contrato", d, "Compra"), format!("Contrato/{d}/Compra"));
         for (p, m) in [("../../etc", "C:\\x"), ("a\0b", &"palavra ".repeat(40)), ("", &"ç".repeat(400))] {
-            let r = pasta_do_caso(p, m);
-            assert!(relativo_seguro(&format!("EVIDENCIAS/{r}/x")).is_ok() && r.chars().count() <= 93, "{r}");
+            let r = pasta_do_caso(p, d, m);
+            assert!(relativo_seguro(&format!("EVIDENCIAS/{r}/x")).is_ok() && r.chars().count() <= 103, "{r}");
+            assert_eq!(r.split('/').count(), 3);
         }
     }
 }

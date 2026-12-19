@@ -121,7 +121,8 @@ pub fn registrar(n: &Nucleo, s: &Sessao, cap: Captura, v: &Value) -> Res<Value> 
     let local = cap.momento.with_timezone(&Local);
     let id =
         format!("LEX-{}-{}", local.format("%Y%m%d"), uuid::Uuid::new_v4().simple().to_string()[..10].to_uppercase());
-    let rel = format!("EVIDENCIAS/{}/{id}", crate::util::pasta_do_caso(&comp.processo, &comp.descricao));
+    let data = local.format("%Y-%m-%d").to_string();
+    let rel = format!("EVIDENCIAS/{}/{id}", crate::util::pasta_do_caso(&comp.processo, &data, &comp.descricao));
     let pasta = base.join(relativo_seguro(&rel)?);
     let dom = cap.url.as_ref().and_then(|u| dominio(&u.0));
     let fuso = iana_time_zone::get_timezone().ok();
@@ -236,8 +237,10 @@ pub fn registrar(n: &Nucleo, s: &Sessao, cap: Captura, v: &Value) -> Res<Value> 
             somente_leitura(&pasta.join(a), false);
         }
         let _ = fs::remove_dir_all(&pasta);
-        // Só é removida se tiver ficado vazia.
-        let _ = pasta.parent().map(fs::remove_dir);
+        // As pastas do motivo, da data e do processo só são removidas se tiverem ficado vazias.
+        for d in pasta.ancestors().skip(1).take(3) {
+            let _ = fs::remove_dir(d);
+        }
         let _ = atividade(&n.bd(), s.autor(), "evidencia.falha", &id, &e.mensagem);
         return Err(e);
     }
@@ -479,7 +482,7 @@ pub fn arquivo(n: &Nucleo, id: &str) -> Res<Registro> {
 /// Miniatura em JPEG, guardada em cache no perfil local do aplicativo.
 pub fn miniatura(n: &Nucleo, id: &str) -> Res<Vec<u8>> {
     let r = arquivo(n, id)?;
-    let pasta = n.dados.join("miniaturas");
+    let pasta = n.dados().join("miniaturas");
     let p = pasta.join(format!("{}.jpg", r.id));
     if let Ok(b) = fs::read(&p) {
         return Ok(b);
@@ -722,14 +725,16 @@ pub fn excluir(n: &Nucleo, v: &Value) -> Res<Value> {
             for p in alvos.iter().filter(|p| p.exists()) {
                 somente_leitura(p, false);
                 fs::remove_file(p)?;
-                // Remove só pastas que ficaram vazias.
-                if let Some(d) = p.parent() {
-                    let _ = fs::remove_dir(d);
-                    let _ = d.parent().map(fs::remove_dir);
+                // Remove só pastas que ficaram vazias, sem passar de EVIDENCIAS, RELATORIOS etc.
+                let fixa = |d: &Path| d.file_name().is_some_and(|x| armazenamento::PASTAS.iter().any(|f| x == *f));
+                for d in p.ancestors().skip(1).take_while(|d| !fixa(d)).take(4) {
+                    if fs::remove_dir(d).is_err() {
+                        break;
+                    }
                 }
             }
             for r in &arqs {
-                let _ = fs::remove_file(n.dados.join("miniaturas").join(format!("{}.jpg", r.id)));
+                let _ = fs::remove_file(n.dados().join("miniaturas").join(format!("{}.jpg", r.id)));
             }
             let hashes: Vec<_> = arqs.iter().map(|r| format!("{} {}", r.nome, r.sha256)).collect();
             let mut c = n.bd();

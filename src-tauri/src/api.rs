@@ -1,6 +1,6 @@
 //! Ponto único de entrada dos comandos da interface. Cada função confere sessão e permissão.
 use crate::{
-    armazenamento as arm, backup, banco, captura,
+    armazenamento as arm, backup, banco, captura, clientes,
     erro::{Erro, Res},
     escritorio, evidencias as ev, navegador,
     nucleo::{Args, Nucleo},
@@ -8,6 +8,9 @@ use crate::{
     util::travar,
 };
 use serde_json::{json, Value};
+
+/// Únicos comandos aceitos enquanto a pasta dos dados não for encontrada.
+const SEM_PASTA: [&str; 4] = ["estado", "localizar_pasta", "abrir_site", "sair"];
 
 fn estado(n: &Nucleo) -> Res<Value> {
     let sessao = n.sessao_atual().is_some();
@@ -18,6 +21,7 @@ fn estado(n: &Nucleo) -> Res<Value> {
         "versao": env!("CARGO_PKG_VERSION"), "sistema": std::env::consts::OS, "tem_usuarios": usuarios > 0, "sessao": sessao,
         "pasta": raiz.as_ref().map(|r| &r.caminho), "pasta_acessivel": raiz.as_ref().is_some_and(|r| r.exigir().is_ok()),
         "configuracoes": arm::configuracoes(&c)?,
+        "pasta_ausente": n.ausente().map(|(caminho, motivo)| json!({"caminho": caminho, "motivo": motivo})),
     }))
 }
 
@@ -74,6 +78,12 @@ fn abrir_site(v: &Value) -> Res<Value> {
 }
 
 pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
+    if n.ausente().is_some() && !SEM_PASTA.contains(&cmd) {
+        return Err(Erro::novo(
+            "pasta_indisponivel",
+            "A pasta dos dados não foi encontrada. Conecte o disco e tente de novo.",
+        ));
+    }
     let a = Args(v);
     match cmd {
         // Disponíveis sem sessão
@@ -82,6 +92,7 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
         "recuperar_senha" => usuarios::recuperar(n, v),
         "registrar" => usuarios::registrar(n, v),
         "definir_pasta_inicial" => arm::definir_inicial(n, v),
+        "localizar_pasta" => arm::localizar(n, v),
         "inspecionar_backup" => backup::inspecionar(n, v),
         "restaurar_backup" => backup::restaurar(n, v),
         "sair" => {
@@ -104,6 +115,10 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
         "escritorio" => n.exigir().and_then(|_| escritorio::obter(n)),
         "salvar_escritorio" => escritorio::salvar(n, v),
         "definir_logo" => escritorio::definir_logo(n, v),
+        // Clientes
+        "clientes" => clientes::listar(n),
+        "salvar_cliente" => clientes::salvar(n, v),
+        "excluir_cliente" => clientes::excluir(n, v),
         // Captura
         "fontes" => captura::fontes(n),
         "pedir_permissao" => n.exigir().map(|_| json!({"permissao": captura::permissao(true)})),

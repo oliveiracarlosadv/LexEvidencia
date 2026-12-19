@@ -1,10 +1,11 @@
-import { ExternalLink, RefreshCw } from 'lucide-react'
+import { ExternalLink, RefreshCw, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Navegar } from '../../App'
 import { Abas, Alerta, AreaTexto, Botao, Cabecalho, Campo, Marcar, Selecao, useAcao, useAmbiente, useDados, useImagem, Vazio } from '../../componentes/base'
+import { FormCliente } from '../../componentes/FormCliente'
 import { formatarProcesso } from '../../servicos/formatos'
 import { api } from '../../servicos/nucleo'
-import type { Estado } from '../../servicos/tipos'
+import type { Cliente, Estado } from '../../servicos/tipos'
 
 type Modo = 'pagina' | 'tela' | 'janela' | 'area'
 interface Nav {
@@ -20,6 +21,7 @@ interface Fontes {
 }
 interface Area { x: number; y: number; largura: number; altura: number }
 
+const OUTRO = '\u0000outro'
 const VAZIO = { cliente: '', processo: '', descricao: '', url: '', titulo: '' }
 
 export function Captura({ navegar, estado }: { navegar: Navegar; estado: Estado }) {
@@ -29,6 +31,12 @@ export function Captura({ navegar, estado }: { navegar: Navegar; estado: Estado 
   const [f, setF] = useState(VAZIO)
   const [autorizado, setAutorizado] = useState(false)
   const filtros = useDados<{ clientes: string[]; processos: string[] }>('opcoes_filtro')
+
+  const cadastro = useDados<Cliente[]>('clientes')
+  const [novoCliente, setNovoCliente] = useState(false)
+  const [digitar, setDigitar] = useState(false)
+  // Administradores veem cadastros de vários profissionais, que podem repetir o nome.
+  const nomes = [...new Set(cadastro.dados?.map((x) => x.nome))]
 
   const capturar = (cmd: string, extra: object) =>
     executar(cmd, async () => {
@@ -46,10 +54,19 @@ export function Captura({ navegar, estado }: { navegar: Navegar; estado: Estado 
       <div className="captura">
         <section className="quadro">
           <h2>Identificação</h2>
-          <Campo rotulo="Cliente" value={f.cliente} aoMudar={c('cliente')} list="clientes" />
+          {nomes.length > 0 && !digitar ? (
+            <Selecao rotulo="Cliente" valor={f.cliente} aoMudar={(v) => { c('cliente')(v === OUTRO ? '' : v); setDigitar(v === OUTRO) }}
+              opcoes={[['', 'Não informado'], ...nomes.map((x): [string, string] => [x, x]), [OUTRO, 'Outro, digitar o nome']]} />
+          ) : (
+            <Campo rotulo="Cliente" value={f.cliente} aoMudar={c('cliente')} list="clientes" />
+          )}
+          <div className="acoes">
+            <Botao variante="simples" icone={<UserPlus size={16} />} onClick={() => setNovoCliente(true)}>Cadastrar cliente</Botao>
+            {digitar && nomes.length > 0 && <Botao variante="simples" onClick={() => { setDigitar(false); c('cliente')('') }}>Escolher da lista</Botao>}
+          </div>
           <Campo rotulo="Processo judicial" value={f.processo} aoMudar={c('processo')} onBlur={() => c('processo')(formatarProcesso(f.processo))} list="processos" />
           <AreaTexto rotulo="Motivo ou descrição" value={f.descricao} aoMudar={c('descricao')} />
-          <p className="suave">A pasta da evidência recebe o nome do processo e o início deste texto.</p>
+          <p className="suave">A evidência fica na pasta do processo, em uma subpasta com a data e outra com o início deste texto.</p>
           {modo !== 'pagina' && (
             <>
               <Campo rotulo="URL da página, se houver" type="url" value={f.url} aoMudar={c('url')} placeholder="https://" ajuda="Fica registrada como informada por você." />
@@ -66,6 +83,7 @@ export function Captura({ navegar, estado }: { navegar: Navegar; estado: Estado 
           {modo === 'pagina' ? <Pagina {...comum} /> : <Nativa modo={modo} estado={estado} {...comum} />}
         </section>
       </div>
+      {novoCliente && <FormCliente fechar={() => setNovoCliente(false)} aoSalvar={async (nome) => { setNovoCliente(false); await cadastro.recarregar(); setDigitar(false); c('cliente')(nome) }} />}
     </>
   )
 }

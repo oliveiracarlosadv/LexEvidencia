@@ -4,9 +4,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [0.1.1] - 2026-12-19
 
+### Adicionado
+
+- Cadastro de clientes, com escolha na captura e acesso às evidências de cada um.
+- Aviso quando a pasta dos dados não é encontrada, com opção de localizar a pasta.
+
 ### Alterado
 
-- A pasta de cada nova evidência recebe o número do processo e o motivo informados na captura. As evidências já registradas continuam onde estão.
+- Tudo fica na pasta escolhida, inclusive o banco de dados. Na primeira abertura, o banco da versão 0.1.0 é copiado para ela e conferido. O antigo é mantido com outro nome.
+- As novas evidências são organizadas em pastas por processo, data e motivo. As já registradas continuam onde estão.
 - O relatório abre com o cabeçalho do escritório, a identificação e o print. Os dados técnicos e os hashes vêm depois, em seções numeradas.
 - O relatório traz a cadeia de custódia, com as operações registradas, instruções para conferência independente dos hashes e as referências normativas em vigor.
 - O relatório usa corpo 12 justificado, margens de 3 cm à esquerda e em cima e 2 cm à direita e embaixo. Páginas longas são divididas em espaços vazios, sem cortar linhas de texto.

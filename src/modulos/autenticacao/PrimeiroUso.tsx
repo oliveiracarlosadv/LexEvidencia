@@ -1,6 +1,6 @@
 import { FolderOpen } from 'lucide-react'
 import { useState } from 'react'
-import { Botao, Campo, useAcao } from '../../componentes/base'
+import { Botao, Campo, useAcao, useAmbiente } from '../../componentes/base'
 import { FormPerfil, PERFIL_VAZIO } from '../../componentes/FormPerfil'
 import { Marca } from '../../componentes/marca'
 import { Restauracao } from '../../componentes/Restauracao'
@@ -9,6 +9,7 @@ import type { Estado } from '../../servicos/tipos'
 
 export function PrimeiroUso({ estado, atualizar, mostrarCodigo }: { estado: Estado; atualizar: () => Promise<void>; mostrarCodigo: (c: string) => void }) {
   const { ocupado, executar } = useAcao()
+  const { avisar } = useAmbiente()
   const [dados, setDados] = useState(PERFIL_VAZIO)
   const [senha, setSenha] = useState('')
   const [repetida, setRepetida] = useState('')
@@ -18,7 +19,8 @@ export function PrimeiroUso({ estado, atualizar, mostrarCodigo }: { estado: Esta
     executar('pasta', async () => {
       const caminho = await escolherPasta('Escolha a pasta principal do Lex Evidencia')
       if (!caminho) return
-      await api('definir_pasta_inicial', { caminho })
+      const r = await api<{ existente: boolean }>('definir_pasta_inicial', { caminho })
+      if (r.existente) avisar('Dados encontrados nesta pasta. Entre com o seu cadastro.')
       await atualizar()
     })
   const criar = () =>
@@ -34,7 +36,7 @@ export function PrimeiroUso({ estado, atualizar, mostrarCodigo }: { estado: Esta
         <h1>Preparar o aplicativo</h1>
         <section>
           <h2>Pasta principal</h2>
-          <p>As evidências ficam na pasta que você escolher, em Documentos, em outro disco ou em um SSD externo. O aplicativo cria nela a pasta LEX_EVIDENCIA.</p>
+          <p>Tudo fica na pasta que você escolher: cadastros, evidências, relatórios e backups. Pode ser em Documentos, em outro disco ou em um SSD externo. O aplicativo cria nela a pasta LEX_EVIDENCIA. Se ela já existir com dados, eles serão usados.</p>
           {estado.pasta && <p className="caminho">{estado.pasta}</p>}
           <Botao variante={estado.pasta ? 'secundario' : 'primario'} icone={<FolderOpen size={16} />} ocupado={ocupado === 'pasta'} onClick={pasta}>
             {estado.pasta ? 'Escolher outra pasta' : 'Escolher pasta'}

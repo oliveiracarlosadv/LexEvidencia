@@ -15,7 +15,7 @@ A interface não acessa o disco, a rede nem o banco. Ela envia comandos a um ún
 | Tema | Escolha | Motivo |
 |---|---|---|
 | Desktop | Tauri 2 | Instalador pequeno, permissões restritas e acesso nativo a janelas, diálogos e discos. |
-| Banco | SQLite na pasta local de dados | Discos externos e pastas sincronizadas podem corromper um banco em uso. Cada backup leva uma cópia consistente. |
+| Banco | SQLite em `LEX_EVIDENCIA/DADOS`, sem WAL e com gravação síncrona | Tudo fica na pasta do usuário. Um arquivo único reduz o risco em discos externos e pastas sincronizadas. A troca de pasta copia, confere e só depois muda o endereço. |
 | Arquivos | Pasta escolhida pelo usuário | Os originais continuam legíveis sem o aplicativo. |
 | Captura de tela | `xcap`, com o `screencapture` do macOS como alternativa | Funciona nos três sistemas. |
 | Página completa | Chromium instalado, por DevTools Protocol | O webview do Tauri não fornece a página inteira nem dados confiáveis da navegação. |
@@ -25,6 +25,7 @@ A interface não acessa o disco, a rede nem o banco. Ela envia comandos a um ún
 
 ```text
 LEX_EVIDENCIA/
+  DADOS/                                        banco de dados e miniaturas
   EVIDENCIAS/<caso>/LEX-20261218-XXXXXXXXXX/    originais e metadados.json
   IMAGENS/<caso>/<id>/                          versões anotadas
   DOCUMENTOS/<caso>/<id>/                       anexos
@@ -35,7 +36,9 @@ LEX_EVIDENCIA/
   CONFIGURACOES/                                cópia legível das opções
 ```
 
-`<caso>` é `<processo> - <motivo>`, com os dados informados na captura, sem caracteres proibidos nos sistemas e com tamanho limitado. O nome não muda depois, porque o caminho faz parte do registro imutável. Evidências da versão 0.1.0 continuam em `<ano>/<mês>`.
+`<caso>` é `<processo>/<data>/<motivo>`, com os dados informados na captura, sem caracteres proibidos nos sistemas e com tamanho limitado. O nome não muda depois, porque o caminho faz parte do registro imutável. Evidências da versão 0.1.0 continuam em `<ano>/<mês>`.
+
+A pasta do sistema para o aplicativo guarda só `pasta.json`, com o endereço da pasta escolhida, e o perfil do navegador de coleta. Se a pasta não for encontrada ao abrir, o núcleo recusa os demais comandos e nunca cria um banco vazio no lugar. O banco da versão 0.1.0, que ficava na pasta do sistema, é copiado e conferido na primeira abertura, e o antigo é renomeado.
 
 ## Registro de uma evidência
 
@@ -58,6 +61,7 @@ O backup é um ZIP com `arquivos/`, `banco.sqlite` e `manifesto.json`. Ele receb
 | `api.rs` | Comandos disponíveis |
 | `nucleo.rs` | Estado, sessão e leitura de argumentos |
 | `banco.rs` | Esquema e histórico encadeado |
+| `clientes.rs` | Cadastro de clientes |
 | `seguranca.rs` | Senhas e cifragem |
 | `usuarios.rs`, `escritorio.rs` | Cadastros |
 | `captura.rs`, `navegador.rs`, `ip.rs` | Coleta |

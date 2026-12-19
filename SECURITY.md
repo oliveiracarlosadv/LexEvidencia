@@ -18,7 +18,7 @@ Não abra uma issue pública. Use o [relato privado de vulnerabilidades](https:/
 
 ## O que não está protegido
 
-- **Imagens, metadados, banco e backups não são cifrados.** Nome, e-mail, registro profissional, clientes e processos ficam legíveis para quem tiver acesso ao disco. Essa escolha permite o exame dos arquivos por terceiros. Use FileVault, BitLocker ou LUKS.
+- **Imagens, metadados, banco e backups não são cifrados.** Nome, e-mail, registro profissional, processos e o cadastro de clientes, inclusive CPF e CNPJ, ficam legíveis para quem tiver acesso ao disco. Essa escolha permite o exame dos arquivos por terceiros. Use FileVault, BitLocker ou LUKS.
 - **Quem controla o computador controla os arquivos.** Uma pessoa com acesso ao disco e conhecimento técnico pode refazer o banco inteiro, inclusive os hashes. Para uma prova mais forte, entregue o hash ou o relatório a um terceiro logo após a captura, ou use ata notarial ou carimbo do tempo.
 - **O navegador de coleta abre uma porta de controle aleatória em `127.0.0.1`.** Outros programas do mesmo computador podem alcançá-la enquanto ele estiver aberto. Feche-o depois de usar.
 - **O perfil do navegador de coleta guarda cookies e sessões** na pasta local de dados do aplicativo. Saia das contas ao terminar, se o computador for compartilhado.
