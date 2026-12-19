@@ -119,7 +119,8 @@ fn iniciar(caminho: &Path, nome: &str, perfil: &Path, url: &str, extras: &[&str]
         .spawn()
         .map_err(|e| Erro::novo("navegador", format!("Não foi possível abrir o {nome}: {e}")))?;
     let inicio = Instant::now();
-    while inicio.elapsed() < Duration::from_secs(25) {
+    // A primeira abertura cria o perfil e pode demorar em computadores lentos.
+    while inicio.elapsed() < Duration::from_secs(60) {
         if let Some(porta) =
             std::fs::read_to_string(&marca).ok().and_then(|t| t.lines().next().and_then(|l| l.parse().ok()))
         {
