@@ -3,6 +3,8 @@ export interface Estado {
   sistema: string
   tem_usuarios: boolean
   sessao: boolean
+  /** Usuários ativos. Com um só, o aplicativo abre direto. */
+  usuarios: { id: string; nome: string; orgao: string; registro: string; uf: string }[]
   pasta: string | null
   pasta_acessivel: boolean
   configuracoes: Record<string, string>
@@ -21,7 +23,6 @@ export interface Perfil {
   cpf: string | null
   cpf_mascarado: string
   telefone: string | null
-  senha_provisoria: boolean
 }
 export interface Resumo {
   id: string

@@ -62,7 +62,7 @@ Documento A4 em PDF/A-2b, com texto justificado, corpo 12 e margens de 3 cm à e
 
 O papel timbrado usa o que você cadastrar: nome, logotipo, CNPJ ou CPF, OAB, endereço e contatos. O relatório também explica como a parte contrária, o perito ou o juízo pode conferir os hashes sem usar o aplicativo.
 
-As imagens desta página usam dados de demonstração. Elas mostram a versão 0.1.1, em preparação. O papel timbrado com OAB e CPF, a cadeia de custódia no relatório, o cadastro de clientes e a organização por processo chegam nela.
+As imagens desta página usam dados de demonstração. Elas mostram a versão 0.1.2, em preparação. O uso sem senha, o papel timbrado com OAB e CPF, a cadeia de custódia no relatório, o cadastro de clientes e a organização por processo chegam nela.
 
 ## Recursos
 
@@ -76,7 +76,7 @@ As imagens desta página usam dados de demonstração. Elas mostram a versão 0.
 | **Clientes** | Cadastro com os dados principais, escolha na captura e acesso às evidências de cada cliente. |
 | **Organização** | Pastas por processo, data e motivo. Busca por cliente, processo, domínio, tipo, responsável e data. Exportação em CSV e ZIP. |
 | **Backup** | Manual, diário, semanal, mensal ou ao encerrar. A restauração confere tudo antes. |
-| **Usuários** | Cada profissional vê só as próprias evidências. Administradores veem todas. |
+| **Usuários** | O aplicativo abre sem senha. Com mais de um usuário, ele pergunta quem está usando. Cada profissional vê só as próprias evidências. |
 | **Histórico** | Operações em sequência encadeada por hash, que permite detectar adulteração. |
 
 ## Limites que você precisa conhecer

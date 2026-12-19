@@ -377,9 +377,8 @@ pub fn definir_pasta_backup(n: &Nucleo, v: &Value) -> Res<Value> {
 }
 
 /// Opções aceitas, com valor padrão.
-const OPCOES: [(&str, &str); 7] = [
+const OPCOES: [(&str, &str); 6] = [
     ("consultar_ip", "sim"),
-    ("bloqueio_minutos", "15"),
     ("backup_frequencia", "semanal"),
     ("backup_ao_encerrar", "nao"),
     ("alerta_espaco_gb", "2"),
@@ -407,7 +406,6 @@ pub fn salvar_configuracao(n: &Nucleo, v: &Value) -> Res<Value> {
     let simnao = || valor == "sim" || valor == "nao";
     let ok = match k.as_str() {
         "consultar_ip" | "backup_ao_encerrar" | "ocultar_janela" => simnao(),
-        "bloqueio_minutos" => valor.parse::<u32>().is_ok_and(|x| x <= 480),
         "backup_frequencia" => ["desativado", "diario", "semanal", "mensal"].contains(&valor.as_str()),
         "alerta_espaco_gb" => valor.parse::<f64>().is_ok_and(|x| (0.0..=1000.0).contains(&x)),
         "tema" => ["sistema", "claro", "escuro"].contains(&valor.as_str()),

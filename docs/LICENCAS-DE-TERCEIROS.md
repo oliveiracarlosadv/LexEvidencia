@@ -15,7 +15,6 @@ Inclui dependências de todas as plataformas.
 | Pacote | Versão | Licença |
 |---|---|---|
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
-| aead | 0.5.2 | MIT OR Apache-2.0 |
 | aho-corasick | 1.1.5 | Unlicense OR MIT |
 | alloc-no-stdlib | 3.0.0 | BSD-3-Clause |
 | alloc-stdlib | 0.3.0 | BSD-3-Clause |
@@ -26,7 +25,6 @@ Inclui dependências de todas as plataformas.
 | approx | 0.5.1 | Apache-2.0 |
 | ar_archive_writer | 0.5.5 | Apache-2.0 WITH LLVM-exception |
 | arbitrary | 1.5.0 | MIT OR Apache-2.0 |
-| argon2 | 0.5.3 | MIT OR Apache-2.0 |
 | arrayref | 0.3.9 | BSD-2-Clause |
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 |
 | ashpd | 0.14.3 | MIT |
@@ -50,7 +48,6 @@ Inclui dependências de todas as plataformas.
 | base64 | 0.23.1 | MIT OR Apache-2.0 |
 | base64 | 0.22.1 | MIT OR Apache-2.0 |
 | base64 | 0.21.7 | MIT OR Apache-2.0 |
-| base64ct | 1.8.3 | Apache-2.0 OR MIT |
 | biblatex | 0.12.0 | MIT OR Apache-2.0 |
 | bincode | 1.3.3 | MIT |
 | bindgen | 0.72.1 | BSD-3-Clause |
@@ -59,7 +56,6 @@ Inclui dependências de todas as plataformas.
 | bit-vec | 0.8.0 | Apache-2.0 OR MIT |
 | bit-vec | 0.10.2 | Apache-2.0 OR MIT |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
-| blake2 | 0.10.6 | MIT OR Apache-2.0 |
 | block-buffer | 0.12.3 | MIT OR Apache-2.0 |
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 |
 | block2 | 0.6.2 | MIT |
@@ -87,15 +83,12 @@ Inclui dependências de todas as plataformas.
 | cfg-expr | 0.20.11 | MIT OR Apache-2.0 |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 |
-| chacha20 | 0.9.1 | Apache-2.0 OR MIT |
-| chacha20poly1305 | 0.10.1 | Apache-2.0 OR MIT |
 | chinese-number | 0.7.8 | MIT |
 | chinese-variant | 1.1.6 | MIT |
 | chrono | 0.4.46 | MIT OR Apache-2.0 |
 | ciborium | 0.2.2 | Apache-2.0 |
 | ciborium-io | 0.2.2 | Apache-2.0 |
 | ciborium-ll | 0.2.2 | Apache-2.0 |
-| cipher | 0.4.4 | MIT OR Apache-2.0 |
 | citationberg | 0.7.0 | MIT OR Apache-2.0 |
 | clang-sys | 1.9.1 | Apache-2.0 |
 | cmake | 0.1.58 | MIT OR Apache-2.0 |
@@ -296,7 +289,6 @@ Inclui dependências de todas as plataformas.
 | indexmap | 1.9.3 | Apache-2.0 OR MIT |
 | infer | 0.19.0 | MIT |
 | infer | 0.22.0 | MIT |
-| inout | 0.1.4 | MIT OR Apache-2.0 |
 | ipnet | 2.12.3 | MIT OR Apache-2.0 |
 | is-docker | 0.2.0 | MIT |
 | is-wsl | 0.4.0 | MIT |
@@ -392,7 +384,6 @@ Inclui dependências de todas as plataformas.
 | objc2-web-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | object | 0.39.1 | Apache-2.0 OR MIT |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
-| opaque-debug | 0.3.1 | MIT OR Apache-2.0 |
 | open | 5.4.5 | MIT |
 | option-ext | 0.2.0 | MPL-2.0 |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 |
@@ -405,7 +396,6 @@ Inclui dependências de todas as plataformas.
 | parking | 2.2.1 | Apache-2.0 OR MIT |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
-| password-hash | 0.5.0 | MIT OR Apache-2.0 |
 | paste | 1.0.15 | MIT OR Apache-2.0 |
 | pdf-writer | 0.15.0 | MIT OR Apache-2.0 |
 | peniko | 0.6.1 | Apache-2.0 OR MIT |
@@ -430,7 +420,6 @@ Inclui dependências de todas as plataformas.
 | png | 0.18.1 | MIT OR Apache-2.0 |
 | polling | 3.12.0 | Apache-2.0 OR MIT |
 | pollster | 1.0.3 | MIT OR Apache-2.0 |
-| poly1305 | 0.8.0 | Apache-2.0 OR MIT |
 | polycool | 0.4.0 | MIT OR Apache-2.0 |
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
 | postcard | 1.2.0 | MIT OR Apache-2.0 |
@@ -627,7 +616,6 @@ Inclui dependências de todas as plataformas.
 | unicode-segmentation | 1.14.0 | MIT OR Apache-2.0 |
 | unicode-vo | 0.1.0 | MIT/Apache-2.0 |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 |
-| universal-hash | 0.5.1 | MIT OR Apache-2.0 |
 | unsafe-libyaml | 0.2.11 | MIT |
 | unscanny | 0.1.0 | MIT OR Apache-2.0 |
 | untrusted | 0.9.0 | ISC |

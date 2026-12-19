@@ -12,7 +12,6 @@ pub mod ip;
 pub mod navegador;
 pub mod nucleo;
 pub mod relatorio;
-pub mod seguranca;
 pub mod usuarios;
 pub mod util;
 

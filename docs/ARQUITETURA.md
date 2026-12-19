@@ -42,7 +42,7 @@ A pasta do sistema para o aplicativo guarda só `pasta.json`, com o endereço da
 
 ## Registro de uma evidência
 
-1. O núcleo confere sessão, autorização, pasta e espaço.
+1. O núcleo confere usuário em uso, autorização, pasta e espaço.
 2. Captura o conteúdo e, em paralelo, consulta o IP público.
 3. Grava cada arquivo com nome temporário, sincroniza o disco, renomeia, relê e confere o SHA-256.
 4. Grava `metadados.json`, que contém os hashes dos arquivos.
@@ -59,10 +59,9 @@ O backup é um ZIP com `arquivos/`, `banco.sqlite` e `manifesto.json`. Ele receb
 | Arquivo | Responsabilidade |
 |---|---|
 | `api.rs` | Comandos disponíveis |
-| `nucleo.rs` | Estado, sessão e leitura de argumentos |
+| `nucleo.rs` | Estado, usuário em uso e leitura de argumentos |
 | `banco.rs` | Esquema e histórico encadeado |
 | `clientes.rs` | Cadastro de clientes |
-| `seguranca.rs` | Senhas e cifragem |
 | `usuarios.rs`, `escritorio.rs` | Cadastros |
 | `captura.rs`, `navegador.rs`, `ip.rs` | Coleta |
 | `evidencias.rs` | Registro, consulta, verificação e exportação |

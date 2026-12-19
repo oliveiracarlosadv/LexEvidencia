@@ -4,9 +4,9 @@
 
 Escolha a pasta principal. Pode ser Documentos, outro disco ou um SSD externo. Depois, preencha o cadastro. O primeiro usuário é o administrador.
 
-O aplicativo mostra um **código de recuperação** uma única vez. Guarde-o fora do computador. Ele redefine a senha sem perder os dados cifrados.
+Não há senha: o aplicativo abre direto no seu cadastro. Quem entra na sua conta do computador também abre o aplicativo. Use senha na conta do sistema e bloqueie a tela ao sair.
 
-Se a pasta escolhida já tiver dados do Lex Evidencia, o aplicativo passa a usá-los. Entre com a senha que você já tinha.
+Se a pasta escolhida já tiver dados do Lex Evidencia, o aplicativo passa a usá-los.
 
 Se você já tem um backup, escolha a pasta e use **Já tenho um backup**.
 
@@ -102,8 +102,7 @@ Ao juntar aos autos, identifique como sensível o documento que exponha a intimi
 | Backups | Destino, frequência, lista e restauração |
 | Perfil | Cadastro profissional e exportação dos seus dados |
 | Escritório | Papel timbrado dos relatórios: nome, logotipo, CNPJ ou CPF, OAB, endereço, contatos e cores |
-| Usuários | Novos usuários, papéis e redefinição de senha |
-| Segurança | Senha, código de recuperação e bloqueio por inatividade |
+| Usuários | Novos usuários e papéis. Com mais de um ativo, o aplicativo pergunta quem está usando ao abrir. |
 
 ### Trocar a pasta principal
 
@@ -111,7 +110,7 @@ Ao juntar aos autos, identifique como sensível o documento que exponha a intimi
 
 ### Restaurar um backup
 
-O aplicativo confere o arquivo e mostra o que será recuperado. Antes de restaurar, faz um backup do estado atual. Ao final, entre de novo com a senha que valia na data do backup.
+O aplicativo confere o arquivo e mostra o que será recuperado. Antes de restaurar, faz um backup do estado atual.
 
 ## Problemas comuns
 
@@ -120,5 +119,5 @@ O aplicativo confere o arquivo e mostra o que será recuperado. Antes de restaur
 | A pasta dos dados não foi encontrada | Conecte o disco e use **Tentar de novo**. Se a pasta mudou de lugar, use **Localizar pasta**. Se ele foi perdido, restaure um backup em uma nova pasta. |
 | O navegador de coleta não responde | Feche as janelas dele e abra de novo. |
 | O IP aparece como não coletado | Confira a internet. A captura continua válida, e o motivo fica registrado. |
-| Conta bloqueada | Aguarde o tempo indicado ou use o código de recuperação. |
-| Esqueci a senha e perdi o código | Peça a um administrador que redefina a senha. Será preciso informar CPF e telefone de novo. |
+| O aplicativo pede uma senha | Essa é a versão 0.1.1 ou anterior. Instale a 0.1.2, que abre sem senha nem código e mantém cadastros, evidências e relatórios. |
+| O CPF e o telefone sumiram do perfil | Eles estavam cifrados com a senha antiga. Informe-os de novo em **Configurações, Perfil**. |

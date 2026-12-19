@@ -40,7 +40,7 @@ export function Restauracao({ aoConcluir }: { aoConcluir: () => Promise<void> })
       texto: (
         <>
           <p>Usuários, escritório, configurações e registros voltam ao estado de {dataHora(i!.criado_em)}. Registros criados depois deixam de aparecer na biblioteca, mas seus arquivos continuam na pasta.</p>
-          <p>Antes, o aplicativo faz um backup do estado atual, se houver dados. Ao terminar, será preciso entrar de novo.</p>
+          <p>Antes, o aplicativo faz um backup do estado atual, se houver dados.</p>
         </>
       ),
       confirmar: 'Restaurar',

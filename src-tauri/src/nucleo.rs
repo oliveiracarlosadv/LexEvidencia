@@ -3,7 +3,6 @@ use crate::{
     banco,
     erro::{Erro, Res},
     navegador::Navegador,
-    seguranca::Chave,
     util::{privado, travar},
 };
 use rusqlite::Connection;
@@ -11,7 +10,6 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
-    time::{Duration, Instant},
 };
 
 #[derive(Clone)]
@@ -19,7 +17,6 @@ pub struct Sessao {
     pub id: String,
     pub nome: String,
     pub admin: bool,
-    pub chave: Chave,
 }
 impl Sessao {
     pub fn autor(&self) -> Option<(&str, &str)> {
@@ -46,7 +43,7 @@ pub struct Nucleo {
     /// Pasta escolhida que não foi encontrada ao abrir, com o motivo.
     ausente: Mutex<Option<(PathBuf, String)>>,
     conexao: Mutex<Connection>,
-    sessao: Mutex<Option<(Sessao, Instant)>>,
+    sessao: Mutex<Option<Sessao>>,
     pub quadro: Mutex<Option<Quadro>>,
     pub navegador: Mutex<Option<Navegador>>,
     /// Impede backup, restauração, migração e gravação de evidência ao mesmo tempo.
@@ -213,41 +210,18 @@ impl Nucleo {
     }
 
     pub fn entrar(&self, s: Sessao) {
-        *travar(&self.sessao) = Some((s, Instant::now()));
+        *travar(&self.sessao) = Some(s);
     }
     pub fn sair(&self) {
         *travar(&self.sessao) = None;
         *travar(&self.quadro) = None;
     }
 
-    fn limite_inatividade(&self) -> Option<Duration> {
-        let m = banco::config(&self.bd(), "bloqueio_minutos")
-            .ok()
-            .flatten()
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(15);
-        (m > 0).then(|| Duration::from_secs(m * 60))
-    }
-
-    /// Consulta a sessão sem renovar o prazo de inatividade.
     pub fn sessao_atual(&self) -> Option<Sessao> {
-        let limite = self.limite_inatividade();
-        let mut g = travar(&self.sessao);
-        if let (Some((_, t)), Some(l)) = (g.as_ref(), limite) {
-            if t.elapsed() > l {
-                *g = None;
-            }
-        }
-        g.as_ref().map(|(s, _)| s.clone())
+        travar(&self.sessao).clone()
     }
-
-    /// Exige sessão válida e renova o prazo de inatividade.
     pub fn exigir(&self) -> Res<Sessao> {
-        let s = self.sessao_atual().ok_or_else(|| Erro::novo("sessao", "Sessão encerrada. Entre novamente."))?;
-        if let Some((_, t)) = travar(&self.sessao).as_mut() {
-            *t = Instant::now();
-        }
-        Ok(s)
+        self.sessao_atual().ok_or_else(|| Erro::novo("sessao", "Escolha quem está usando o aplicativo."))
     }
     pub fn exigir_admin(&self) -> Res<Sessao> {
         let s = self.exigir()?;
@@ -308,7 +282,7 @@ impl Args<'_> {
         }
         Ok(s)
     }
-    /// Texto sem remoção de espaços, usado em senhas.
+    /// Texto sem remoção de espaços, usado em conteúdo binário.
     pub fn bruto(&self, k: &str) -> String {
         self.0.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
     }

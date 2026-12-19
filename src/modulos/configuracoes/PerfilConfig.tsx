@@ -11,7 +11,7 @@ export function PerfilConfig({ perfil, atualizar }: PropsConfig) {
   const [v, setV] = useState({ ...perfil, cpf: mascaraCpf(perfil.cpf ?? ''), telefone: mascaraTelefone(perfil.telefone ?? '') })
   return (
     <form className="pilha" onSubmit={(e) => { e.preventDefault(); void executar('salvar', async () => { await api('atualizar_perfil', v); await atualizar(); avisar('Perfil salvo.') }) }}>
-      {!perfil.cpf && <Alerta>Sua senha foi redefinida por um administrador. Informe de novo o CPF e o telefone, que estavam cifrados com a senha antiga.</Alerta>}
+      {!perfil.cpf && <Alerta>Informe de novo o CPF e o telefone. Eles estavam cifrados com a senha, que não existe mais.</Alerta>}
       <FormPerfil v={v} mudar={(x) => setV({ ...v, ...x })} />
       <p className="suave">As mudanças valem para as próximas capturas. Evidências já registradas mantêm os dados do momento da coleta.</p>
       <div className="acoes">

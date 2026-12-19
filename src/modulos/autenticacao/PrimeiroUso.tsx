@@ -1,18 +1,16 @@
 import { FolderOpen } from 'lucide-react'
 import { useState } from 'react'
-import { Botao, Campo, useAcao, useAmbiente } from '../../componentes/base'
+import { Botao, useAcao, useAmbiente } from '../../componentes/base'
 import { FormPerfil, PERFIL_VAZIO } from '../../componentes/FormPerfil'
 import { Marca } from '../../componentes/marca'
 import { Restauracao } from '../../componentes/Restauracao'
 import { api, escolherPasta } from '../../servicos/nucleo'
 import type { Estado } from '../../servicos/tipos'
 
-export function PrimeiroUso({ estado, atualizar, mostrarCodigo }: { estado: Estado; atualizar: () => Promise<void>; mostrarCodigo: (c: string) => void }) {
+export function PrimeiroUso({ estado, atualizar }: { estado: Estado; atualizar: () => Promise<void> }) {
   const { ocupado, executar } = useAcao()
   const { avisar } = useAmbiente()
   const [dados, setDados] = useState(PERFIL_VAZIO)
-  const [senha, setSenha] = useState('')
-  const [repetida, setRepetida] = useState('')
   const [restaurar, setRestaurar] = useState(false)
 
   const pasta = () =>
@@ -20,13 +18,13 @@ export function PrimeiroUso({ estado, atualizar, mostrarCodigo }: { estado: Esta
       const caminho = await escolherPasta('Escolha a pasta principal do Lex Evidencia')
       if (!caminho) return
       const r = await api<{ existente: boolean }>('definir_pasta_inicial', { caminho })
-      if (r.existente) avisar('Dados encontrados nesta pasta. Entre com o seu cadastro.')
+      if (r.existente) avisar('Dados encontrados nesta pasta.')
       await atualizar()
     })
   const criar = () =>
     executar('criar', async () => {
-      if (senha !== repetida) throw { codigo: 'validacao', mensagem: 'As senhas digitadas são diferentes.' }
-      mostrarCodigo((await api<{ codigo_recuperacao: string }>('registrar', { ...dados, senha })).codigo_recuperacao)
+      await api('registrar', dados)
+      await atualizar()
     })
 
   return (
@@ -47,10 +45,6 @@ export function PrimeiroUso({ estado, atualizar, mostrarCodigo }: { estado: Esta
             <h2>Seu cadastro</h2>
             <p>O primeiro usuário é o administrador. Tudo fica neste computador.</p>
             <FormPerfil v={dados} mudar={setDados} />
-            <div className="grade2">
-              <Campo rotulo="Senha" type="password" autoComplete="new-password" value={senha} aoMudar={setSenha} ajuda="Mínimo de 10 caracteres, com letras e números ou símbolos." required />
-              <Campo rotulo="Repita a senha" type="password" autoComplete="new-password" value={repetida} aoMudar={setRepetida} required />
-            </div>
             <div className="acoes">
               <Botao type="submit" variante="primario" ocupado={ocupado === 'criar'}>Criar cadastro</Botao>
               <Botao variante="simples" onClick={() => setRestaurar(true)}>Já tenho um backup</Botao>

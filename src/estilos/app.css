@@ -127,9 +127,9 @@ form.linha-campos .campo:first-child { flex: 3 1 260px; }
 .alerta.info { background: var(--info-fundo); }
 .vazio { padding: 36px 0; display: grid; gap: 10px; justify-items: start; }
 .avisos { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; width: min(420px, calc(100vw - 40px)); z-index: 10; }
-.aviso { display: flex; justify-content: space-between; align-items: start; gap: 14px; padding: 12px 14px; border-radius: var(--raio); background: var(--tinta); color: var(--fundo); overflow-wrap: anywhere; }
-.aviso.erro { background: #8f2019; color: #fff; }
-.aviso button { border: 0; background: none; text-decoration: underline; padding: 0; }
+.avisos .aviso { display: flex; justify-content: space-between; align-items: start; gap: 14px; padding: 12px 14px; border-radius: var(--raio); background: var(--tinta); color: var(--fundo); overflow-wrap: anywhere; }
+.avisos .aviso.erro { background: #8f2019; color: #fff; }
+.avisos .aviso button { border: 0; background: none; text-decoration: underline; padding: 0; }
 
 .janela { border: 1px solid var(--linha); border-radius: 10px; padding: 22px; background: var(--fundo); color: var(--tinta); width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 48px); }
 .janela.larga { width: min(1040px, calc(100vw - 48px)); }

@@ -1,11 +1,10 @@
 import { Camera, FileText, History, Images, LayoutDashboard, LogOut, Settings, Users, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Botao, Janela, useAmbiente } from './componentes/base'
+import { Alerta, Botao, Janela, useAmbiente } from './componentes/base'
 import { Marca } from './componentes/marca'
 import { Biblioteca } from './modulos/biblioteca/Biblioteca'
 import { DetalheEvidencia } from './modulos/biblioteca/DetalheEvidencia'
 import { Acesso } from './modulos/autenticacao/Acesso'
-import { CodigoRecuperacao } from './modulos/autenticacao/CodigoRecuperacao'
 import { PastaAusente } from './modulos/autenticacao/PastaAusente'
 import { PrimeiroUso } from './modulos/autenticacao/PrimeiroUso'
 import { Captura } from './modulos/captura/Captura'
@@ -43,7 +42,6 @@ export function App() {
   const [estado, setEstado] = useState<Estado | null>(null)
   const [perfil, setPerfil] = useState<Perfil | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
-  const [codigo, setCodigo] = useState<string | null>(null)
   const [rota, setRota] = useState<Rota>({ tela: 'painel' })
   const [online, setOnline] = useState(navigator.onLine)
   const [saida, setSaida] = useState<{ fase: string; mensagem?: string } | null>(null)
@@ -52,7 +50,7 @@ export function App() {
     try {
       const e = await api<Estado>('estado')
       aplicarTema(e.configuracoes.tema ?? 'sistema')
-      setPerfil(e.sessao ? await api<Perfil>('perfil') : null)
+      setPerfil(e.sessao ? await api<Perfil>('perfil') : !e.pasta_ausente && e.usuarios.length === 1 ? await api<Perfil>('entrar') : null)
       setEstado(e)
     } catch (e) {
       setFalha(mensagemDe(e))
@@ -60,7 +58,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    definirAoPerderSessao(() => setPerfil(null))
+    definirAoPerderSessao(() => void atualizar())
     void atualizar()
     const r = () => setOnline(navigator.onLine)
     window.addEventListener('online', r)
@@ -77,24 +75,16 @@ export function App() {
     }
   }, [atualizar, avisar])
 
-  // O núcleo encerra a sessão por inatividade. Aqui só se confere, sem renovar o prazo.
-  useEffect(() => {
-    if (!perfil) return
-    const t = setInterval(() => void api<Estado>('estado').then((e) => !e.sessao && setPerfil(null)).catch(() => {}), 30_000)
-    return () => clearInterval(t)
-  }, [perfil])
-
   if (falha) return <main className="acesso"><div className="cartao"><h1>Não foi possível iniciar</h1><p>{falha}</p></div></main>
   if (!estado) return null
   if (estado.pasta_ausente) return <PastaAusente {...estado.pasta_ausente} atualizar={atualizar} />
-  if (codigo) return <CodigoRecuperacao codigo={codigo} continuar={() => { setCodigo(null); void atualizar() }} />
-  if (!estado.tem_usuarios) return <PrimeiroUso estado={estado} atualizar={atualizar} mostrarCodigo={setCodigo} />
-  if (!perfil) return <Acesso aoEntrar={(p) => { setPerfil(p); setRota({ tela: 'painel' }); void atualizar() }} mostrarCodigo={setCodigo} />
+  if (!estado.tem_usuarios) return <PrimeiroUso estado={estado} atualizar={atualizar} />
+  if (!perfil) return <Acesso usuarios={estado.usuarios} aoEntrar={(p) => { setPerfil(p); setRota({ tela: 'painel' }); void atualizar() }} />
 
   const ativa = rota.tela === 'evidencia' ? 'biblioteca' : rota.tela
   const sair = async () => {
     await api('sair').catch(() => {})
-    setPerfil(null)
+    await atualizar()
   }
   return (
     <div className="estrutura">
@@ -117,14 +107,12 @@ export function App() {
             <strong>{perfil.nome}</strong>
             <span>{perfil.orgao} {perfil.registro}/{perfil.uf}</span>
           </button>
-          <button type="button" onClick={sair}><LogOut size={18} aria-hidden /> Sair</button>
+          {estado.usuarios.length > 1 && <button type="button" onClick={sair}><LogOut size={18} aria-hidden /> Trocar usuário</button>}
         </div>
       </nav>
       <main className="conteudo">
-        {perfil.senha_provisoria && (
-          <div className="alerta aviso" role="status">
-            <div>Sua senha foi definida por um administrador. <button type="button" className="ligacao" onClick={() => setRota({ tela: 'configuracoes', aba: 'seguranca' })}>Crie uma senha própria</button>.</div>
-          </div>
+        {!perfil.cpf && rota.tela !== 'configuracoes' && (
+          <Alerta>Informe de novo o CPF e o telefone no <button type="button" className="ligacao" onClick={() => setRota({ tela: 'configuracoes', aba: 'perfil' })}>seu perfil</button>. Eles estavam cifrados com a senha, que não existe mais.</Alerta>
         )}
         {rota.tela === 'painel' && <Painel navegar={setRota} />}
         {rota.tela === 'captura' && <Captura navegar={setRota} estado={estado} />}
@@ -134,7 +122,7 @@ export function App() {
         {rota.tela === 'relatorios' && <Relatorios navegar={setRota} />}
         {rota.tela === 'historico' && <Historico navegar={setRota} perfil={perfil} />}
         {rota.tela === 'configuracoes' && (
-          <Configuracoes aba={rota.aba} navegar={setRota} perfil={perfil} estado={estado} atualizar={atualizar} mostrarCodigo={setCodigo} />
+          <Configuracoes aba={rota.aba} navegar={setRota} perfil={perfil} estado={estado} atualizar={atualizar} />
         )}
       </main>
       {saida && (

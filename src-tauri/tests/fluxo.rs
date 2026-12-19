@@ -14,8 +14,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SENHA: &str = "senha de teste 1";
-
 struct Amb {
     _d: tempfile::TempDir,
     base: PathBuf,
@@ -24,7 +22,7 @@ struct Amb {
 
 fn usuario(email: &str) -> Value {
     json!({"nome": "Pessoa de Teste", "cpf": "529.982.247-25", "profissao": "Advocacia", "registro": "12345", "orgao": "OAB",
-        "uf": "PA", "email": email, "telefone": "(91) 99999-0000", "senha": SENHA})
+        "uf": "PA", "email": email, "telefone": "(91) 99999-0000"})
 }
 
 fn vazio() -> Amb {
@@ -45,6 +43,10 @@ fn novo() -> Amb {
 }
 fn ok(a: &Amb, c: &str, v: Value) -> Value {
     executar(&a.n, c, &v).unwrap_or_else(|e| panic!("{c}: {e:?}"))
+}
+fn entrar(a: &Amb, email: &str) -> Value {
+    let id: String = a.n.bd().query_row("SELECT id FROM usuarios WHERE email=?1", [email], |r| r.get(0)).unwrap();
+    ok(a, "entrar", json!({"id": id}))
 }
 fn erro(a: &Amb, c: &str, v: Value) -> &'static str {
     match executar(&a.n, c, &v) {
@@ -88,7 +90,7 @@ fn cadastro_e_autenticacao() {
     let mut ruim = usuario("x@teste.invalid");
     ruim["cpf"] = "123.456.789-00".into();
     assert_eq!(erro(&a, "registrar", ruim), "validacao");
-    let cod = ok(&a, "registrar", usuario("Admin@Teste.invalid"))["codigo_recuperacao"].as_str().unwrap().to_string();
+    ok(&a, "registrar", usuario("Admin@Teste.invalid"));
     assert_eq!(ok(&a, "perfil", json!({}))["cpf"], "52998224725");
     ok(&a, "sair", json!({}));
     for c in [
@@ -108,32 +110,51 @@ fn cadastro_e_autenticacao() {
         assert_eq!(erro(&a, c, json!({"autorizado": true})), "sessao", "{c}");
     }
     assert_eq!(erro(&a, "definir_pasta_inicial", json!({"caminho": a.base.join("disco2")})), "permissao");
-    // Nem a senha, nem o código, nem o CPF completo aparecem no banco.
-    a.n.bd().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
-    let bruto = String::from_utf8_lossy(&fs::read(a.n.caminho_banco()).unwrap()).into_owned();
-    for s in [SENHA, "52998224725", &cod, "99999-0000"] {
-        assert!(!bruto.contains(s));
-    }
-    // Recuperação troca a senha, preserva o CPF e invalida o código usado.
-    ok(
-        &a,
-        "recuperar_senha",
-        json!({"email": "admin@teste.invalid", "codigo": cod.to_lowercase(), "nova": "outra senha 22"}),
-    );
-    assert_eq!(
-        erro(&a, "recuperar_senha", json!({"email": "admin@teste.invalid", "codigo": cod, "nova": "outra senha 33"})),
-        "credenciais"
-    );
-    assert_eq!(erro(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA})), "credenciais");
-    assert_eq!(
-        ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": "outra senha 22"}))["cpf"],
-        "52998224725"
-    );
+    // Com um só usuário, abre direto. Com mais de um, é preciso escolher, e desativado não entra.
+    assert_eq!(ok(&a, "estado", json!({}))["usuarios"].as_array().unwrap().len(), 1);
+    let eu = ok(&a, "entrar", json!({}));
+    assert_eq!((eu["cpf"].as_str(), eu["papel"].as_str()), (Some("52998224725"), Some("administrador")));
+    let outro = ok(&a, "registrar", usuario("prof@teste.invalid"))["id"].clone();
     ok(&a, "sair", json!({}));
-    for _ in 0..5 {
-        assert_eq!(erro(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": "errada"})), "credenciais");
-    }
-    assert_eq!(erro(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": "outra senha 22"})), "bloqueado");
+    assert_eq!(erro(&a, "entrar", json!({})), "validacao");
+    assert_eq!(erro(&a, "entrar", json!({"id": "x"})), "inativo");
+    entrar(&a, "admin@teste.invalid");
+    ok(&a, "administrar_usuario", json!({"id": outro, "acao": "desativar"}));
+    ok(&a, "sair", json!({}));
+    assert_eq!(erro(&a, "entrar", json!({"id": outro})), "inativo");
+    ok(&a, "entrar", json!({}));
+}
+
+/// Cadastro feito na versão com senha, com a senha e o código perdidos.
+#[test]
+fn cadastro_antigo_abre_sem_senha() {
+    let a = novo();
+    let id = capturar(&a, 200);
+    a.n.bd()
+        .execute_batch(
+            "DROP TABLE usuarios_contato;
+             UPDATE usuarios SET senha_hash='$argon2id$x', senha_sal='s', chave_senha='c', recuperacao_sal='r',
+             chave_recuperacao='k', cpf_cifrado='cifrado', telefone_cifrado='cifrado', falhas=9,
+             bloqueado_ate='2999-01-01T00:00:00Z';",
+        )
+        .unwrap();
+    let Amb { _d, base, n } = a;
+    drop(n);
+    let a = Amb { n: Nucleo::abrir(&base.join("app")).unwrap(), _d, base };
+    let p = ok(&a, "entrar", json!({}));
+    assert!(p["cpf"].is_null() && p["telefone"].is_null());
+    assert_eq!(p["cpf_mascarado"], "***.982.247-**");
+    assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
+    ok(&a, "gerar_relatorio", json!({"ids": [id]}));
+    let p = ok(&a, "atualizar_perfil", usuario("admin@teste.invalid"));
+    assert_eq!(p["cpf"], "52998224725");
+    let resto: i64 = a
+        .n
+        .bd()
+        .query_row("SELECT COUNT(*) FROM usuarios WHERE senha_hash<>'' OR cpf_cifrado IS NOT NULL", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(resto, 0);
+    assert!(ok(&a, "conferir_atividades", json!({}))["falha"].is_null());
 }
 
 #[test]
@@ -142,8 +163,8 @@ fn controle_de_acesso() {
     let id = capturar(&a, 200);
     ok(&a, "registrar", usuario("prof@teste.invalid"));
     ok(&a, "sair", json!({}));
-    let p = ok(&a, "entrar", json!({"email": "prof@teste.invalid", "senha": SENHA}));
-    assert_eq!((p["papel"].as_str(), p["senha_provisoria"].as_bool()), (Some("profissional"), Some(true)));
+    let p = entrar(&a, "prof@teste.invalid");
+    assert_eq!(p["papel"], "profissional");
     assert_eq!(ok(&a, "evidencias", json!({}))["total"], 0);
     for (c, v) in [
         ("evidencia", json!({"id": id})),
@@ -155,7 +176,7 @@ fn controle_de_acesso() {
         ("alterar_pasta", json!({"caminho": a.base.join("disco2"), "modo": "manter"})),
         ("executar_backup", json!({})),
         ("registrar", usuario("z@teste.invalid")),
-        ("salvar_configuracao", json!({"chave": "bloqueio_minutos", "valor": "0"})),
+        ("salvar_configuracao", json!({"chave": "backup_ao_encerrar", "valor": "sim"})),
     ] {
         assert_eq!(erro(&a, c, v), "permissao", "{c}");
     }
@@ -280,7 +301,7 @@ fn backup_e_restauracao() {
     assert_eq!((i["dados"]["evidencias"].as_i64(), i["conflitos"].as_i64()), (Some(1), Some(0)), "{i}");
     assert_eq!(erro(&z, "restaurar_backup", json!({"caminho": zip})), "validacao");
     ok(&z, "restaurar_backup", json!({"caminho": zip, "confirmado": true}));
-    ok(&z, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&z, "admin@teste.invalid");
     assert_eq!(ok(&z, "verificar", json!({"id": id}))["integra"], true);
     assert!(ok(&z, "conferir_atividades", json!({}))["falha"].is_null());
 
@@ -292,11 +313,11 @@ fn backup_e_restauracao() {
     assert_eq!(ok(&a, "inspecionar_backup", json!({"caminho": zip}))["conflitos"], 1);
     ok(&a, "restaurar_backup", json!({"caminho": zip, "confirmado": true}));
     assert_eq!(fs::read(&p).unwrap(), b"alterado");
-    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&a, "admin@teste.invalid");
     assert_eq!(erro(&a, "evidencia", json!({"id": outra})), "nao_encontrado");
     assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], false);
     ok(&a, "restaurar_backup", json!({"caminho": zip, "confirmado": true, "substituir_conflitos": true}));
-    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&a, "admin@teste.invalid");
     assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
     let guardado = fs::read_dir(p.parent().unwrap())
         .unwrap()
@@ -387,7 +408,7 @@ fn tudo_fica_na_pasta_escolhida() {
 
     // Pasta em novo lugar: volta com os mesmos dados e os originais no caminho atual.
     ok(&a, "localizar_pasta", json!({"caminho": base.join("mudou")}));
-    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&a, "admin@teste.invalid");
     assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
     assert!(original(&a, &id).1.starts_with(base.join("mudou")));
     assert_eq!(ok(&a, "clientes", json!({}))[0]["evidencias"], 1);
@@ -397,7 +418,7 @@ fn tudo_fica_na_pasta_escolhida() {
     drop(n);
     let b = Amb { _d, base: base.clone(), n: Nucleo::abrir(&base.join("app2")).unwrap() };
     assert_eq!(ok(&b, "definir_pasta_inicial", json!({"caminho": base.join("mudou")}))["existente"], true);
-    ok(&b, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&b, "admin@teste.invalid");
     assert_eq!(ok(&b, "conferir_atividades", json!({}))["falha"], Value::Null);
 }
 
@@ -429,7 +450,7 @@ fn banco_da_versao_anterior_vai_para_a_pasta() {
     let guardado =
         fs::read_dir(&app).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().starts_with("banco-movido-"));
     assert!(guardado);
-    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&a, "admin@teste.invalid");
     assert_eq!(ok(&a, "verificar", json!({"id": id}))["integra"], true);
     assert_eq!(ok(&a, "conferir_atividades", json!({}))["falha"], Value::Null);
     ok(&a, "salvar_cliente", json!({"nome": "Cliente A"}));
@@ -464,11 +485,11 @@ fn clientes() {
     u["papel"] = json!("profissional");
     u["cpf"] = json!("111.444.777-35");
     ok(&a, "registrar", u);
-    ok(&a, "entrar", json!({"email": "prof@teste.invalid", "senha": SENHA}));
+    entrar(&a, "prof@teste.invalid");
     assert_eq!(ok(&a, "clientes", json!({})), json!([]));
     assert_eq!(erro(&a, "salvar_cliente", json!({"id": id, "nome": "X"})), "ausente");
     assert_eq!(erro(&a, "excluir_cliente", json!({"id": id})), "ausente");
-    ok(&a, "entrar", json!({"email": "admin@teste.invalid", "senha": SENHA}));
+    entrar(&a, "admin@teste.invalid");
     ok(&a, "excluir_cliente", json!({"id": id}));
     assert_eq!(ok(&a, "clientes", json!({})), json!([]));
 }

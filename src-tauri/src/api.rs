@@ -16,9 +16,10 @@ fn estado(n: &Nucleo) -> Res<Value> {
     let sessao = n.sessao_atual().is_some();
     let c = n.bd();
     let raiz = arm::raiz_ativa(&c).ok();
-    let usuarios: i64 = c.query_row("SELECT COUNT(*) FROM usuarios", [], |r| r.get(0))?;
+    let total: i64 = c.query_row("SELECT COUNT(*) FROM usuarios", [], |r| r.get(0))?;
     Ok(json!({
-        "versao": env!("CARGO_PKG_VERSION"), "sistema": std::env::consts::OS, "tem_usuarios": usuarios > 0, "sessao": sessao,
+        "versao": env!("CARGO_PKG_VERSION"), "sistema": std::env::consts::OS, "tem_usuarios": total > 0, "sessao": sessao,
+        "usuarios": usuarios::ativos(&c)?,
         "pasta": raiz.as_ref().map(|r| &r.caminho), "pasta_acessivel": raiz.as_ref().is_some_and(|r| r.exigir().is_ok()),
         "configuracoes": arm::configuracoes(&c)?,
         "pasta_ausente": n.ausente().map(|(caminho, motivo)| json!({"caminho": caminho, "motivo": motivo})),
@@ -88,8 +89,7 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
     match cmd {
         // Disponíveis sem sessão
         "estado" => estado(n),
-        "entrar" => usuarios::autenticar(n, v),
-        "recuperar_senha" => usuarios::recuperar(n, v),
+        "entrar" => usuarios::entrar(n, v),
         "registrar" => usuarios::registrar(n, v),
         "definir_pasta_inicial" => arm::definir_inicial(n, v),
         "localizar_pasta" => arm::localizar(n, v),
@@ -106,8 +106,6 @@ pub fn executar(n: &Nucleo, cmd: &str, v: &Value) -> Res<Value> {
         // Perfil e usuários
         "perfil" => usuarios::perfil(n),
         "atualizar_perfil" => usuarios::atualizar_perfil(n, v),
-        "alterar_senha" => usuarios::alterar_senha(n, v),
-        "novo_codigo" => usuarios::novo_codigo(n, v),
         "usuarios" => usuarios::listar(n),
         "administrar_usuario" => usuarios::administrar(n, v),
         "exportar_meus_dados" => ev::meus_dados(n, v),

@@ -19,7 +19,7 @@ export function FormPerfil({ v, mudar }: { v: DadosPerfil; mudar: (v: DadosPerfi
   return (
     <div className="grade2">
       <Campo rotulo="Nome completo" value={v.nome} aoMudar={m('nome')} autoComplete="name" required />
-      <Campo rotulo="CPF" value={v.cpf} aoMudar={m('cpf', mascaraCpf)} inputMode="numeric" ajuda="Guardado cifrado. Aparece parcialmente oculto nos relatórios." required />
+      <Campo rotulo="CPF" value={v.cpf} aoMudar={m('cpf', mascaraCpf)} inputMode="numeric" ajuda="Aparece parcialmente oculto nos relatórios." required />
       <Campo rotulo="Profissão" value={v.profissao} aoMudar={m('profissao')} required />
       <Campo rotulo="Órgão de registro" value={v.orgao} aoMudar={m('orgao')} placeholder="OAB, CRC, CREA" required />
       <Campo rotulo="Número de registro" value={v.registro} aoMudar={m('registro')} required />

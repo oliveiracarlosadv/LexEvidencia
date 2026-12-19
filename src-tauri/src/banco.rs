@@ -12,11 +12,14 @@ pub const VERSAO_ESQUEMA: i64 = 1;
 const ACRESCIMOS: &str = "CREATE TABLE IF NOT EXISTS clientes(
   id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL REFERENCES usuarios(id), nome TEXT NOT NULL,
   documento TEXT NOT NULL, telefone TEXT NOT NULL, email TEXT NOT NULL, endereco TEXT NOT NULL,
-  observacoes TEXT NOT NULL, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);";
+  observacoes TEXT NOT NULL, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS usuarios_contato(
+  usuario_id TEXT PRIMARY KEY REFERENCES usuarios(id), cpf TEXT NOT NULL, telefone TEXT NOT NULL);";
 
 const ESQUEMA: &str = r#"
 CREATE TABLE configuracoes(chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 
+-- As colunas de senha e de dados cifrados são da versão 0.1.1 e anteriores. Ficam vazias nos cadastros novos.
 CREATE TABLE usuarios(
   id TEXT PRIMARY KEY, nome TEXT NOT NULL, profissao TEXT NOT NULL, registro TEXT NOT NULL,
   orgao TEXT NOT NULL, uf TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,

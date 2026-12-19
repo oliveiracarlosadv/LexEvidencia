@@ -2,6 +2,18 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [0.1.2] - 2026-12-19
+
+### Alterado
+
+- O aplicativo abre sem senha. Com mais de um usuário ativo, ele pergunta quem está usando.
+- Cadastros das versões anteriores abrem sem a senha e sem o código de recuperação. CPF e telefone precisam ser informados de novo, porque estavam cifrados com a senha.
+- CPF e telefone do usuário ficam sem cifra no banco local.
+
+### Removido
+
+- Senha, código de recuperação, bloqueio por inatividade e a aba Segurança.
+
 ## [0.1.1] - 2026-12-19
 
 ### Adicionado

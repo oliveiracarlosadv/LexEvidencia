@@ -7,7 +7,7 @@ O Lex Evidencia é um programa instalado no seu computador. A Lex Tecnologias n�
 | Dado | Finalidade | Onde |
 |---|---|---|
 | Nome, profissão, registro e e-mail | Identificar o responsável pela coleta | Banco local e metadados das evidências |
-| CPF e telefone | Cadastro profissional | Banco local, cifrados. O CPF parcial também consta nos metadados e relatórios. |
+| CPF e telefone | Cadastro profissional | Banco local, sem cifra. O CPF parcial também consta nos metadados e relatórios. |
 | Dados do escritório | Identidade dos relatórios | Banco local |
 | Cadastro de clientes | Identificar o caso | Banco local, sem cifra. O nome também consta nos relatórios. |
 | IP público, sistema e navegador | Contexto técnico da captura | Metadados da evidência |
